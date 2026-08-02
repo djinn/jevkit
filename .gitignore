@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# JEV Suite working artifacts
+.jev/
+.venv/
+artifacts/
+bundles/
+*.jevbundle
+*.safetensors
+checkpoints/
+site/
+.pytest_cache/
+.ruff_cache/
