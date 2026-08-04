@@ -1,0 +1,29 @@
+# Workspace-level tooling configuration.
+#
+# The three shippable distributions live under packages/ and are built
+# independently (jev-contracts, jev-bench, jev-kit). This file only configures
+# repository-wide tooling so a developer can clone the repo and run the test
+# suite without installing anything except the dev extras.
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = [
+    "packages/jev-contracts/src",
+    "packages/jev-bench/src",
+    "packages/jev-kit/src",
+]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:jev_.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["packages"]

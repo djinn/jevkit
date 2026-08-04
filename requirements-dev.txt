@@ -1,0 +1,16 @@
+# Nothing below is required to run JEV Bench, JEV Kit or their test suites.
+# The suite is built on the Python standard library so that the offline bundle
+# has the smallest possible dependency surface (SPECS.md §27, §30).
+-e packages/jev-contracts
+-e packages/jev-bench
+-e packages/jev-kit
+
+# extras used only when a developer asks for them
+# torch>=2.3          # UltraBERT backbone, training on accelerators
+# transformers>=4.42  # backbone integration, pending checkpoint verification
+# peft>=0.11          # parameter-efficient fine-tuning
+# onnxruntime>=1.18   # optimized CPU inference
+
+pytest>=8.2
+ruff>=0.6
+mypy>=1.10
