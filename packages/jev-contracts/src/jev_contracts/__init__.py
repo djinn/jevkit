@@ -14,6 +14,8 @@ from .decision import (
     new_request_id,
     validate_reason_codes,
 )
+from .errors import ErrorCode, ErrorResponse
+from .response import Evidence, DecisionResponse
 from .validation import Issue, SchemaError
 
 __version__ = "0.1.0"
@@ -22,6 +24,10 @@ SCHEMA_VERSION = "1.0"
 
 __all__ = [
     "DecisionRequest",
+    "DecisionResponse",
+    "ErrorCode",
+    "ErrorResponse",
+    "Evidence",
     "DecisionType",
     "Issue",
     "ReasonCode",
