@@ -15,6 +15,8 @@ from .decision import (
     validate_reason_codes,
 )
 from .errors import ErrorCode, ErrorResponse
+from .manifest import DatasetManifest, SplitManifest, sha256_file
+from .records import DecisionExample
 from .response import Evidence, DecisionResponse
 from .validation import Issue, SchemaError
 
@@ -23,8 +25,11 @@ SCHEMA_VERSION = "1.0"
 """Wire schema version for decision requests and responses (SPECS.md §13)."""
 
 __all__ = [
+    "DatasetManifest",
+    "DecisionExample",
     "DecisionRequest",
     "DecisionResponse",
+    "SplitManifest",
     "ErrorCode",
     "ErrorResponse",
     "Evidence",
@@ -34,6 +39,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "SchemaError",
     "new_request_id",
+    "sha256_file",
     "validate_reason_codes",
     "__version__",
 ]
