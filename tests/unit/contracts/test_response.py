@@ -107,3 +107,23 @@ def test_unknown_top_level_field_rejected() -> None:
 def test_evidence_from_dict_requires_source_id() -> None:
     with pytest.raises(SchemaError):
         Evidence.from_dict({"version": 3})
+
+
+def test_multi_label_probabilities_need_not_partition() -> None:
+    response = _response(
+        decision="APPROVE",
+        confidence=0.71,
+        probabilities={"APPROVE": 0.71, "REJECT": 0.22, "ESCALATE": 0.08},
+        decision_type="multi_label",
+        abstained=False,
+    )
+    assert response.to_dict()["decision_type"] == "multi_label"
+    # single-label responses are still held to the partition rule
+    with pytest.raises(SchemaError):
+        _response(probabilities={"A": 0.7, "B": 0.2}, decision="A", confidence=0.7)
+
+
+def test_unknown_decision_type_rejected() -> None:
+    with pytest.raises(SchemaError) as excinfo:
+        _response(decision_type="vibes")
+    assert excinfo.value.issues[0].field == "decision_type"

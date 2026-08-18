@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from .decision import validate_reason_codes
+from .decision import DecisionType, validate_reason_codes
 from .validation import (
     Issue,
     SchemaError,
@@ -31,6 +31,9 @@ CONFIDENCE_DECIMALS = 4
 PROBABILITY_DECIMALS = 6
 PROBABILITY_SUM_TOLERANCE = 1e-4
 """Tolerance applied after rounding, not a licence for unnormalised softmax output."""
+
+MULTI_OUTPUT_DECISION_TYPES = frozenset({"multi_label", "ranking"})
+"""Decision types whose probabilities are independent per candidate, not a partition."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +110,7 @@ class DecisionResponse:
     model_version: str = "jev-unknown"
     knowledge_version: int | None = None
     latency_ms: float | None = None
+    decision_type: str = "single_label"
     schema_version: str = ""
 
     def __post_init__(self) -> None:
@@ -146,9 +150,19 @@ class DecisionResponse:
             require_number(self.latency_ms, "latency_ms", issues, minimum=0.0)
         if not isinstance(self.calculations, Mapping):
             issues.append(Issue("calculations", "expected an object"))
+        try:
+            DecisionType(self.decision_type)
+        except ValueError:
+            issues.append(Issue("decision_type", f"unsupported decision type {self.decision_type!r}"))
         raise_if_issues(issues)
 
-        if probabilities and abs(total - 1.0) > PROBABILITY_SUM_TOLERANCE:
+        # Multi-label and ranking decisions score each candidate independently, so
+        # their probabilities are per-label likelihoods rather than a partition.
+        if (
+            probabilities
+            and self.decision_type not in MULTI_OUTPUT_DECISION_TYPES
+            and abs(total - 1.0) > PROBABILITY_SUM_TOLERANCE
+        ):
             raise SchemaError(
                 Issue("probabilities", f"must sum to 1.0 (+-{PROBABILITY_SUM_TOLERANCE}), got {total:.6f}")
             )
@@ -202,6 +216,7 @@ class DecisionResponse:
             "evidence": [item.to_dict() for item in self.evidence],
             "calculations": dict(self.calculations),
             "model_version": self.model_version,
+            "decision_type": self.decision_type,
         }
         if self.knowledge_version is not None:
             payload["knowledge_version"] = self.knowledge_version
@@ -237,6 +252,7 @@ class DecisionResponse:
                 "model_version",
                 "knowledge_version",
                 "latency_ms",
+                "decision_type",
             },
             "",
             issues,
@@ -265,12 +281,14 @@ class DecisionResponse:
             model_version=payload.get("model_version", "jev-unknown"),
             knowledge_version=payload.get("knowledge_version"),
             latency_ms=payload.get("latency_ms"),
+            decision_type=payload.get("decision_type", "single_label"),
             schema_version=payload.get("schema_version", ""),
         )
 
 
 __all__ = [
     "CONFIDENCE_DECIMALS",
+    "MULTI_OUTPUT_DECISION_TYPES",
     "DecisionResponse",
     "Evidence",
     "PROBABILITY_DECIMALS",
