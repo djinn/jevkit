@@ -1,0 +1,51 @@
+"""Project configuration and training profiles."""
+
+from .profiles import PROFILES, TrainingProfile, resolve_profile, train_config
+from .project import (
+    CONFIG_FILENAME,
+    CONFIG_TEMPLATE,
+    SPECIFICATION,
+    AcceptanceSection,
+    CalculationSection,
+    ConfigError,
+    ContextSection,
+    DecisionSection,
+    DeploymentSection,
+    EvaluationSection,
+    KnowledgeSection,
+    ModelSection,
+    ProjectConfig,
+    ProjectSection,
+    TrainingSection,
+    find_config,
+    load_config,
+    save_config,
+)
+from .yaml_subset import dump_yaml, parse_yaml
+
+__all__ = [
+    "CONFIG_FILENAME",
+    "CONFIG_TEMPLATE",
+    "SPECIFICATION",
+    "AcceptanceSection",
+    "CalculationSection",
+    "ConfigError",
+    "ContextSection",
+    "DecisionSection",
+    "DeploymentSection",
+    "EvaluationSection",
+    "KnowledgeSection",
+    "ModelSection",
+    "PROFILES",
+    "ProjectConfig",
+    "ProjectSection",
+    "TrainingProfile",
+    "TrainingSection",
+    "dump_yaml",
+    "find_config",
+    "load_config",
+    "parse_yaml",
+    "resolve_profile",
+    "save_config",
+    "train_config",
+]
