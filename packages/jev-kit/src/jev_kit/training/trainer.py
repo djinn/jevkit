@@ -363,6 +363,8 @@ def load_checkpoint(path: str) -> tuple[int, dict[int, float], TrainingHistory]:
 def resume(
     head: DecisionHead, train: Sequence[EncodedExample], validation: Sequence[EncodedExample],
     config: TrainConfig,
+    *,
+    on_epoch: Callable[[EpochStats], None] | None = None,
 ) -> TrainingHistory:
     """Continue from the newest checkpoint in ``config.checkpoint_dir``."""
 
@@ -380,7 +382,19 @@ def resume(
     remaining = TrainConfig(
         **{**config.to_dict(), "epochs": config.epochs - epoch}
     )
-    resumed = train_head(head, train, validation, remaining)
+    resumed = train_head(head, train, validation, remaining, on_epoch=(
+        None
+        if on_epoch is None
+        else lambda stats: on_epoch(
+            EpochStats(
+                epoch=stats.epoch + epoch,
+                train_loss=stats.train_loss,
+                validation_macro_f1=stats.validation_macro_f1,
+                validation_accuracy=stats.validation_accuracy,
+                seconds=stats.seconds,
+            )
+        )
+    ))
     resumed.epochs = history.epochs + [
         EpochStats(
             epoch=stats.epoch + epoch,

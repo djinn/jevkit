@@ -20,6 +20,10 @@ ultrabert = ["torch>=2.3", "transformers>=4.42", "safetensors>=0.4"]
 peft = ["peft>=0.11"]
 onnx = ["onnxruntime>=1.18"]
 api = ["fastapi>=0.111", "uvicorn>=0.30"]
+# 'jev data ...' uses the JEV Bench dataset tooling rather than shipping a second
+# implementation of the splitter. Everything else in the Kit CLI needs nothing
+# beyond the standard library.
+bench = ["jev-bench>=0.1.0"]
 
 [project.scripts]
 jev = "jev_kit.cli.main:main"

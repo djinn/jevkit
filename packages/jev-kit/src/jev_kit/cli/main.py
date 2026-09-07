@@ -1,0 +1,567 @@
+"""The ``jev`` command line (SPECS.md §20).
+
+Design notes, since a CLI is mostly decisions about defaults:
+
+* no colour, no progress bars, no spinners. The output goes into CI logs and
+  customer bug reports, and a report that only makes sense on a terminal is a
+  report that cannot be pasted into a ticket.
+* ``--json`` on every command that produces a report, emitting the same numbers
+  the text output shows. Machine-readable and human-readable output are built
+  from one dictionary, so they cannot disagree.
+* errors go to stderr, print what to do next, and exit 1. Argparse usage errors
+  keep their usual exit code 2.
+* ``--offline`` installs the socket guard for the duration of the command. The
+  project configuration also defaults to offline, so the guard is on unless a
+  project explicitly opts out. Nothing in these commands needs the network, and
+  a run that claims to be offline should be able to prove it was.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+from jev_contracts import __version__ as contracts_version
+
+from .. import __version__
+from ..config import (
+    CONFIG_TEMPLATE,
+    ConfigError,
+    ProjectConfig,
+    find_config,
+    load_config,
+    parse_yaml,
+)
+from ..export.bundle import BundleError
+from ..offline import NetworkAccessBlocked, OfflineGuard
+from .data_cmds import (
+    DatasetCommandError,
+    import_data,
+    inspect_data,
+    split_data,
+)
+from .diagnostics import collect_diagnostics, render as render_diagnostics
+from .paths import SPLIT_NAMES, ProjectPaths
+from .train_cmds import (
+    TrainingCommandError,
+    evaluate_split,
+    export_bundle,
+    model_summary,
+    train_model,
+)
+
+__all__ = ["main", "build_parser"]
+
+PROG = "jev"
+
+
+class CliError(RuntimeError):
+    """Raised by a command for a user-facing failure."""
+
+
+# -- parser ----------------------------------------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description="JEV Kit: local decision intelligence without a network.",
+    )
+    parser.add_argument(
+        "-C",
+        "--root",
+        default=None,
+        help="project directory (default: search upwards from the current directory)",
+    )
+    parser.add_argument("--version", action="version", version=_version_text())
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    doctor = subparsers.add_parser("doctor", help="hardware and readiness diagnostics")
+    doctor.add_argument("--json", action="store_true", help="emit the diagnostics as JSON")
+    doctor.set_defaults(handler=_cmd_doctor)
+
+    init = subparsers.add_parser("init", help="create a new project")
+    init.add_argument("name", help="project name (directory name if --directory is not given)")
+    init.add_argument("--directory", default=None, help="directory to create")
+    init.add_argument("--force", action="store_true", help="overwrite an existing jev.yaml")
+    init.set_defaults(handler=_cmd_init)
+
+    data = subparsers.add_parser("data", help="import, inspect and split a dataset")
+    data_sub = data.add_subparsers(dest="data_command", metavar="ACTION")
+
+    data_import = data_sub.add_parser("import", help="import a CSV, JSONL or JSON file")
+    data_import.add_argument("source", help="path to the dataset file")
+    data_import.add_argument("--format", default=None, choices=("csv", "jsonl", "json", "parquet"))
+    data_import.add_argument("--json", action="store_true")
+    data_import.set_defaults(handler=_cmd_data_import)
+
+    data_inspect = data_sub.add_parser("inspect", help="report on the imported dataset")
+    data_inspect.add_argument("--threshold", type=float, default=0.85)
+    data_inspect.add_argument("--json", action="store_true")
+    data_inspect.set_defaults(handler=_cmd_data_inspect)
+
+    data_split = data_sub.add_parser("split", help="split into train/validation/test")
+    data_split.add_argument("--seed", type=int, default=None)
+    data_split.add_argument("--group-key", default=None, help="metadata field that defines a group")
+    data_split.add_argument("--threshold", type=float, default=0.85)
+    data_split.add_argument("--dataset-id", default=None)
+    data_split.add_argument("--revision", default="unpinned")
+    data_split.add_argument("--license", default="unreviewed")
+    data_split.add_argument(
+        "--licence-reviewed",
+        action="store_true",
+        help="record that the dataset licence has actually been reviewed",
+    )
+    data_split.add_argument(
+        "--allow-cross-split-near-duplicates",
+        action="store_true",
+        help="acknowledge near-duplicates across splits instead of failing",
+    )
+    data_split.add_argument("--json", action="store_true")
+    data_split.set_defaults(handler=_cmd_data_split)
+
+    train = subparsers.add_parser("train", help="train the decision head")
+    train.add_argument("--profile", default=None, choices=("quickstart", "standard", "advanced"))
+    train.add_argument("--epochs", type=int, default=None)
+    train.add_argument("--resume", default=None, choices=("auto", "never", "required"))
+    train.add_argument("--max-minutes", type=int, default=None)
+    train.add_argument("--offline", action="store_true", help="force the offline guard on")
+    train.add_argument("--json", action="store_true")
+    train.set_defaults(handler=_cmd_train)
+
+    evaluate = subparsers.add_parser("evaluate", help="score the trained model on a split")
+    evaluate.add_argument("--split", default="test", choices=SPLIT_NAMES)
+    evaluate.add_argument("--model", default=None, help="model directory (default: ./model)")
+    evaluate.add_argument("--json", action="store_true")
+    evaluate.set_defaults(handler=_cmd_evaluate)
+
+    export = subparsers.add_parser("export", help="export the trained model")
+    export.add_argument("--format", default="bundle", choices=("bundle",))
+    export.add_argument(
+        "--output",
+        default="./dist",
+        help="destination directory; relative paths resolve against the project root",
+    )
+    export.add_argument("--json", action="store_true")
+    export.set_defaults(handler=_cmd_export)
+
+    status = subparsers.add_parser("status", help="summarise the project state")
+    status.add_argument("--json", action="store_true")
+    status.set_defaults(handler=_cmd_status)
+
+    return parser
+
+
+def _version_text() -> str:
+    return (
+        f"jev {__version__} (jev-contracts {contracts_version}, "
+        f"specification jev/1.0)"
+    )
+
+
+# -- helpers ---------------------------------------------------------------
+def _paths(args: argparse.Namespace) -> ProjectPaths:
+    root = args.root
+    if root is None:
+        config_path = find_config()
+        if config_path is not None:
+            root = os.path.dirname(config_path)
+    return ProjectPaths(root or os.getcwd())
+
+
+def _config(args: argparse.Namespace, required: bool = True) -> ProjectConfig | None:
+    paths = _paths(args)
+    if not os.path.exists(paths.config):
+        if required:
+            raise CliError(
+                f"no jev.yaml in {paths.root}; run 'jev init <name>' or pass -C <project>"
+            )
+        return None
+    try:
+        return load_config(paths.config)
+    except ConfigError as exc:
+        raise CliError(str(exc)) from exc
+
+
+def _print_notes(notes: Sequence[str], *, title: str = "Notes") -> None:
+    if not notes:
+        return
+    print("")
+    print(f"{title}:")
+    for note in notes:
+        print(f"  - {note}")
+
+
+def _slug(name: str) -> str:
+    cleaned = "".join(
+        character if character.isalnum() or character in "-_" else "-" for character in name.strip()
+    )
+    slug = "-".join(part for part in cleaned.split("-") if part)
+    if not slug:
+        raise CliError(f"{name!r} is not a usable project name")
+    return slug
+
+
+def _fmt(value: float | None, digits: int = 4) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+def _imported_source(paths: ProjectPaths) -> str | None:
+    """The original file an import came from, for the manifest's provenance field."""
+
+    if not os.path.exists(paths.import_report):
+        return None
+    try:
+        with open(paths.import_report, encoding="utf-8") as handle:
+            return json.load(handle).get("source")
+    except (OSError, ValueError):
+        return None
+
+# -- commands --------------------------------------------------------------
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    config = _config(args, required=False)
+    profile = config.training.profile if config else "quickstart"
+    reference_ram = config.acceptance.reference_ram_gb if config else 16
+    diagnostics = collect_diagnostics(
+        root=_paths(args).root, profile=profile, reference_ram_gb=reference_ram
+    )
+    if args.json:
+        print(json.dumps(diagnostics.to_dict(), indent=2, sort_keys=True))
+    else:
+        print(render_diagnostics(diagnostics))
+        if config is not None:
+            _print_notes(config.warnings(), title="Configuration notes")
+    return 0
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    name = _slug(args.name)
+    directory = args.directory or name
+    paths = ProjectPaths(directory)
+    if os.path.exists(paths.config) and not args.force:
+        raise CliError(
+            f"{paths.config} already exists; pass --force to overwrite the configuration"
+        )
+    os.makedirs(paths.root, exist_ok=True)
+    paths.ensure()
+    with open(paths.config, "w", encoding="utf-8") as handle:
+        handle.write(CONFIG_TEMPLATE(name))
+    with open(os.path.join(paths.root, ".gitignore"), "w", encoding="utf-8") as handle:
+        handle.write(
+            "# model artefacts are reproducible from the data and the configuration\n"
+            "model/\n"
+            "dist/\n"
+            "artifacts/\n"
+            "sessions/\n"
+            ".jev/\n"
+        )
+    readme = os.path.join(paths.root, "README.md")
+    if not os.path.exists(readme):
+        with open(readme, "w", encoding="utf-8") as handle:
+            handle.write(
+                f"# {name}\n\n"
+                "Created by `jev init`.\n\n"
+                "```\n"
+                "jev data import data/raw/<your-file>.csv\n"
+                "jev data inspect\n"
+                "jev data split\n"
+                "jev train --profile quickstart --offline\n"
+                "jev evaluate --split test\n"
+                "jev export --output ./dist\n"
+                "```\n\n"
+                "The configuration in `jev.yaml` is the single source of truth for every "
+                "command. `jev doctor` reports what this machine can do.\n"
+            )
+    print(f"Created {name} in {paths.root}")
+    print("")
+    print("Next:")
+    print(f"  cd {os.path.relpath(paths.root) if paths.root != os.getcwd() else '.'}")
+    print("  jev data import <your-file>.csv")
+    print("  jev doctor")
+    return 0
+
+
+def _cmd_data_import(args: argparse.Namespace) -> int:
+    paths = _paths(args)
+    _config(args, required=False)
+    report = import_data(paths, args.source, fmt=args.format)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print(f"Imported {report['examples_kept']} examples from {report['source']}")
+    print(f"  format: {report['format']}")
+    print(f"  duplicates removed: {report['duplicates_removed']}")
+    print(f"  labels: {len(report['labels'])}")
+    print(f"  examples sha256: {report['examples_sha256']}")
+    print(f"  written to: {paths.examples}")
+    if report["duplicates_removed"]:
+        print("")
+        print(
+            "Identical text with identical labels was folded together; identical text with "
+            "different labels is kept and reported by 'jev data inspect'."
+        )
+    return 0
+
+
+def _cmd_data_inspect(args: argparse.Namespace) -> int:
+    report = inspect_data(_paths(args), threshold=args.threshold)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print("Dataset")
+    print("")
+    print(f"Examples: {report['examples']}")
+    print(f"Labels: {len(report['labels'])}")
+    print(f"Label imbalance ratio: {report['label_imbalance_ratio']:.2f}")
+    print(f"With context: {report['with_context']}")
+    print(f"With explicit candidates: {report['with_candidates']}")
+    print(f"Same text, different labels: {report['conflicting_texts']}")
+    print(f"Near-duplicate pairs: {report['near_duplicate_pairs']}")
+    print("")
+    print("Label distribution:")
+    for label, count in report["labels"].items():
+        print(f"  {label}: {count}")
+    if report["splits"]:
+        print("")
+        print("Splits:")
+        for name, info in report["splits"].items():
+            print(f"  {name}: {info['count']}")
+    else:
+        print("")
+        print("No splits yet; run 'jev data split'.")
+    _print_notes(report["notes"])
+    return 0
+
+
+def _cmd_data_split(args: argparse.Namespace) -> int:
+    config = _config(args, required=False)
+    seed = args.seed if args.seed is not None else (config.training.seed if config else 42)
+    paths = _paths(args)
+    report = split_data(
+        paths,
+        seed=seed,
+        group_key=args.group_key,
+        threshold=args.threshold,
+        allow_cross_split_near_duplicates=args.allow_cross_split_near_duplicates,
+        dataset_id=args.dataset_id or (config.project.name if config else None),
+        revision=args.revision,
+        license=args.license,
+        licence_reviewed=args.licence_reviewed,
+        source=_imported_source(paths),
+    )
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print(f"Split with seed {report['seed']} ({report['strategy']})")
+    print("")
+    for name, count in report["counts"].items():
+        print(f"  {name}: {count}")
+    print("")
+    print(f"Dataset manifest: {report['manifest']}")
+    print(f"Manifest digest: {report['manifest_digest']}")
+    print(f"Knowledge-eligible splits: {', '.join(report['knowledge_eligible']) or 'none'}")
+    notes = list(report["warnings"])
+    if not report["licence_reviewed"]:
+        notes.append(
+            "the licence is recorded as 'unreviewed': the manifest says so, and a release "
+            "checklist run will refuse to certify a dataset that was never reviewed"
+        )
+    _print_notes(notes)
+    return 0
+
+
+def _cmd_train(args: argparse.Namespace) -> int:
+    config = _config(args)
+    assert config is not None
+    if config.model.backbone != "reference-hashing":
+        config.require_honest_checkpoint()
+    paths = _paths(args)
+    offline = args.offline or config.project.offline
+
+    def on_epoch(stats: Any) -> None:
+        if args.json:
+            return
+        f1 = "n/a" if stats.validation_macro_f1 is None else f"{stats.validation_macro_f1:.4f}"
+        print(
+            f"  epoch {stats.epoch}: loss {stats.train_loss:.4f}, validation macro-F1 {f1}, "
+            f"{stats.seconds:.2f}s"
+        )
+
+    if not args.json:
+        print(f"Training {config.project.name} ({config.training.profile} profile)")
+        print("")
+    with _guard(offline):
+        report = train_model(
+            paths,
+            config,
+            profile_name=args.profile,
+            epochs=args.epochs,
+            resume_mode=args.resume,
+            max_minutes=args.max_minutes,
+            on_epoch=on_epoch,
+        )
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print("")
+    print(f"Model version: {report['model_version']}")
+    print(f"Parameters: {report['parameters']}")
+    print(f"Training examples: {report['train_examples']} (validation {report['validation_examples']})")
+    print(f"Best epoch: {report['best_epoch']} (validation macro-F1 {report['best_validation_macro_f1']:.4f})")
+    print(f"Temperature: {report['temperature']}")
+    print(f"Abstention threshold: {report['abstention_threshold']}")
+    print(f"Duration: {report['duration_seconds']:.2f}s")
+    print(f"Written to: {report['model_directory']}")
+    notes = list(report["notes"]) + list(config.warnings())
+    _print_notes(notes)
+    return 0
+
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    _config(args, required=False)
+    paths = _paths(args)
+    report = evaluate_split(paths, split=args.split, model_directory=args.model)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print(f"Evaluation on the {report['split']} split")
+    print("")
+    print(f"Examples: {report['n']} (scored {report['n'] - report['skipped_examples']}, "
+          f"skipped {report['skipped_examples']})")
+    print(f"Answered: {report['answered']} (coverage {_fmt(report['coverage'])})")
+    print(f"Abstained: {report['abstained']}")
+    print("")
+    print(f"Accuracy (abstentions counted wrong): {_fmt(report['accuracy'])}")
+    print(f"Selective accuracy (answered only): {_fmt(report['selective_accuracy'])}")
+    print(f"Macro-F1 (answered only): {_fmt(report['macro_f1'])}")
+    print(f"ECE: {_fmt(report['ece'])}   Brier: {_fmt(report['brier'])}")
+    print(f"Latency P50/P95/P99: {_fmt(report['latency_p50_ms'], 2)} / "
+          f"{_fmt(report['latency_p95_ms'], 2)} / {_fmt(report['latency_p99_ms'], 2)} ms")
+    print("")
+    print("Per class:")
+    for label, values in report["per_class"].items():
+        print(
+            f"  {label}: precision {_fmt(values['precision'])} recall {_fmt(values['recall'])} "
+            f"F1 {_fmt(values['f1'])} support {int(values['support'])}"
+        )
+    if report["reason_codes"]:
+        print("")
+        print("Reason codes:")
+        for code, count in report["reason_codes"].items():
+            print(f"  {code}: {count}")
+    print("")
+    print(f"Report written to: {paths.evaluation_report}")
+    _print_notes(list(report["warnings"]) + list(report.get("notes", [])))
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    _config(args, required=False)
+    paths = _paths(args)
+    output = args.output
+    if not os.path.isabs(output):
+        # Resolving against the project rather than the shell keeps 'jev -C proj
+        # export' writing inside proj, which is where the operator expects it.
+        output = os.path.join(paths.root, output)
+    report = export_bundle(paths, output=output, fmt=args.format)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    print(f"Exported {report['model_version']} to {report['directory']}")
+    print("")
+    print("Verified artefacts:")
+    for item in report["artifacts"]:
+        state = "ok" if item["ok"] else f"FAILED ({item['problem']})"
+        print(f"  {item['name']}: {state}")
+    print("")
+    print(f"Manifest hash valid: {report['manifest_hash_ok']}")
+    return 0 if report["ok"] else 1
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    config = _config(args, required=False)
+    paths = _paths(args)
+    payload: dict[str, Any] = {
+        "project": config.project.name if config else None,
+        "root": paths.root,
+        "config": os.path.exists(paths.config),
+        "examples": os.path.exists(paths.examples),
+        "splits": {name: os.path.exists(paths.split(name)) for name in SPLIT_NAMES},
+        "dataset_manifest": os.path.exists(paths.dataset_manifest),
+        "model": None,
+        "notes": list(config.warnings()) if config else [],
+    }
+    if os.path.isdir(paths.model_dir):
+        try:
+            payload["model"] = model_summary(paths)
+        except Exception as exc:  # a broken bundle is a status, not a crash
+            payload["model"] = {"error": str(exc)}
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+    print(f"Project: {payload['project'] or '(none)'}")
+    print(f"Root: {paths.root}")
+    print(f"Configuration: {'present' if payload['config'] else 'missing'}")
+    print(f"Imported data: {'present' if payload['examples'] else 'missing'}")
+    print("Splits: " + ", ".join(
+        f"{name}={'yes' if present else 'no'}" for name, present in payload["splits"].items()
+    ))
+    model = payload["model"]
+    if model is None:
+        print("Model: not trained")
+    elif "error" in model:
+        print(f"Model: INVALID ({model['error']})")
+    else:
+        print(f"Model: {model['model_version']} ({model['model_directory']})")
+    _print_notes(payload["notes"])
+    return 0
+
+
+def _guard(offline: bool) -> Any:
+    if not offline:
+        return _NullGuard()
+    return OfflineGuard(allow_loopback=True)
+
+
+class _NullGuard:
+    attempts: list[str] = []
+
+    def __enter__(self) -> "_NullGuard":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+
+KNOWN_ERRORS = (
+    CliError,
+    ConfigError,
+    DatasetCommandError,
+    TrainingCommandError,
+    BundleError,
+    NetworkAccessBlocked,
+    FileNotFoundError,
+)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return 2
+    handler = args.handler
+    try:
+        return int(handler(args))
+    except KNOWN_ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:  # pragma: no cover - interactive only
+        print("interrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

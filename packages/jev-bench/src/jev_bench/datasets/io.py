@@ -144,14 +144,21 @@ def write_csv(path: str, examples: Sequence[DecisionExample]) -> None:
 
 
 def dedupe(examples: Iterable[DecisionExample]) -> list[DecisionExample]:
-    """Drop records whose normalised text has already been seen."""
+    """Drop exact repeats, keep contradictory labels visible.
+
+    Two records with the same normalised text *and* the same labels are a
+    duplicate. The same text with different labels is a labelling conflict, not a
+    duplicate: folding it away would delete the one piece of evidence that
+    explains a ceiling in the model's accuracy, so it is kept and reported by
+    ``jev data inspect`` and by ``conflicting_examples``.
+    """
 
     from .text import fingerprint
 
-    seen: set[str] = set()
+    seen: set[tuple[str, tuple[str, ...]]] = set()
     out: list[DecisionExample] = []
     for example in examples:
-        key = fingerprint(example.text)
+        key = (fingerprint(example.text), tuple(sorted(example.labels)))
         if key in seen:
             continue
         seen.add(key)

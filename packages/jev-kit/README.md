@@ -18,6 +18,7 @@ local REST API, a Python SDK and an acceptance-test runner.
 | `policies`      | governance precedence and mandatory constraints              |
 | `inference`     | engine, batching, structured responses                       |
 | `export`        | model bundles, manifest hashing, verification                |
+| `config`        | the `jev.yaml` project contract and training profiles         |
 | `api`           | local REST API with typed errors and metrics                 |
 | `cli`           | the `jev` command                                            |
 | `acceptance`    | the 60-minute release gate                                   |
@@ -33,3 +34,12 @@ transformers appear only behind the `ultrabert` extra.
 The reference encoder (`backbone/reference.py`) exists so that CI, the acceptance
 harness and every unit test can run without a 150M-parameter checkpoint. It is
 explicitly *not* UltraBERT, and every report that uses it says so.
+
+## The one optional runtime dependency
+
+`jev data import|inspect|split` uses the JEV Bench dataset tooling - the readers,
+the leakage-safe splitter and the manifest builder live in `jev-bench` because
+dataset governance is a benchmark concern (SPECS.md §40). Rather than maintain a
+second splitter inside Kit, the CLI imports Bench lazily and tells you to install
+it if it is missing (`pip install jev-kit[bench]`). Every other command needs
+nothing beyond the standard library.
