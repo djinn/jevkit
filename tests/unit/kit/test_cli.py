@@ -375,3 +375,30 @@ def test_version_reports_the_specification(capsys):
         main(["--version"])
     assert excinfo.value.code == 0
     assert "jev 0.1.0" in capsys.readouterr().out
+
+
+# -- serve ----------------------------------------------------------------
+def test_serve_check_loads_the_bundle_and_prints_the_contract(project, tmp_path, capsys):
+    _prepare(project, tmp_path)
+    assert main(["-C", project.root, "train", "--epochs", "2"]) == 0
+    capsys.readouterr()
+    assert main(["-C", project.root, "serve", "--check"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["model"]["model_version"].startswith("jev-1.0-")
+    assert payload["config"]["host"] == "127.0.0.1"
+    assert payload["config"]["auth"].startswith("disabled")
+    assert "POST /v1/decide" in payload["routes"]
+    assert any("not UltraBERT" in note for note in payload["model"]["limitations"])
+
+
+def test_serve_refuses_to_bind_a_network_interface_without_a_key(project, tmp_path, capsys):
+    _prepare(project, tmp_path)
+    assert main(["-C", project.root, "train", "--epochs", "1"]) == 0
+    capsys.readouterr()
+    assert main(["-C", project.root, "serve", "--host", "0.0.0.0"]) == 1
+    assert "without an API key" in capsys.readouterr().err
+
+
+def test_serve_without_a_model_says_what_to_run(project, capsys):
+    assert main(["-C", project.root, "serve", "--check"]) == 1
+    assert "jev train" in capsys.readouterr().err

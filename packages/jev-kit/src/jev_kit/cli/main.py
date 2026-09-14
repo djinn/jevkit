@@ -36,6 +36,8 @@ from ..config import (
     load_config,
     parse_yaml,
 )
+from ..api.app import ROUTES
+from ..api.config import ApiConfig, ApiConfigError
 from ..export.bundle import BundleError
 from ..offline import NetworkAccessBlocked, OfflineGuard
 from .data_cmds import (
@@ -46,6 +48,7 @@ from .data_cmds import (
 )
 from .diagnostics import collect_diagnostics, render as render_diagnostics
 from .paths import SPLIT_NAMES, ProjectPaths
+from ..api.server import serve
 from .train_cmds import (
     TrainingCommandError,
     evaluate_split,
@@ -146,6 +149,34 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--json", action="store_true")
     export.set_defaults(handler=_cmd_export)
+
+    serve = subparsers.add_parser("serve", help="serve the model over the local REST API")
+    serve.add_argument("--model", default=None, help="model directory (default: ./model)")
+    serve.add_argument("--host", default=None, help="bind address (default: from jev.yaml)")
+    serve.add_argument("--port", type=int, default=None, help="bind port (default: from jev.yaml)")
+    serve.add_argument(
+        "--api-key",
+        default=None,
+        help="bearer token; required when binding anything other than loopback "
+        "(default: $JEV_API_KEY)",
+    )
+    serve.add_argument(
+        "--knowledge-dir",
+        default=None,
+        help="compiled knowledge directory to serve (default: ./knowledge when enabled)",
+    )
+    serve.add_argument(
+        "--sessions-path",
+        default=":memory:",
+        help="SQLite file for session state; :memory: keeps state in the process",
+    )
+    serve.add_argument("--offline", action="store_true", help="force the offline guard on")
+    serve.add_argument(
+        "--check",
+        action="store_true",
+        help="load the bundle, report the configuration and exit without serving",
+    )
+    serve.set_defaults(handler=_cmd_serve)
 
     status = subparsers.add_parser("status", help="summarise the project state")
     status.add_argument("--json", action="store_true")
@@ -519,6 +550,49 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from ..api.app import DecisionApi
+
+    config = _config(args, required=False)
+    paths = _paths(args)
+    directory = args.model or paths.model_dir
+    if not os.path.isdir(directory):
+        raise CliError(f"no model at {directory}; run 'jev train' or pass --model")
+
+    knowledge_dir = args.knowledge_dir
+    if knowledge_dir is None and config is not None and config.knowledge.enabled:
+        candidate = paths.knowledge_dir
+        if os.path.isdir(candidate):
+            knowledge_dir = candidate
+
+    api_config = ApiConfig.from_env(
+        host=args.host or (config.deployment.host if config else None),
+        port=args.port if args.port is not None else (config.deployment.port if config else None),
+        api_key=args.api_key,
+        knowledge_directory=knowledge_dir,
+        sessions_path=args.sessions_path,
+    )
+    api = DecisionApi.from_bundle(directory, config=api_config)
+
+    if args.check:
+        print(
+            json.dumps(
+                {
+                    "model": api.describe_model(),
+                    "config": api_config.describe(),
+                    "routes": [f"{method} {template}" for method, template in ROUTES],
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+
+    offline = args.offline or (config.project.offline if config else True)
+    with _guard(offline):
+        return serve(api, api_config)
+
+
 def _guard(offline: bool) -> Any:
     if not offline:
         return _NullGuard()
@@ -538,6 +612,7 @@ class _NullGuard:
 KNOWN_ERRORS = (
     CliError,
     ConfigError,
+    ApiConfigError,
     DatasetCommandError,
     TrainingCommandError,
     BundleError,
