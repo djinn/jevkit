@@ -190,8 +190,8 @@ def require_available(suite_id: str) -> SuiteDefinition:
     suite = get_suite(suite_id)
     if not suite.available:
         raise SuiteNotAvailable(
-            f"suite {suite_id!r} cannot run: {suite.blocked_reason}. Build a pinned manifest "
-            "with `jev-bench dataset manifest` and pass --manifest instead."
+            f"suite {suite_id!r} cannot run: {suite.blocked_reason}. Import a local copy, "
+            "review its licence and pass it with --data until the suite is verified."
         )
     return suite
 

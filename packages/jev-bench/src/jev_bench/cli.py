@@ -1,0 +1,331 @@
+"""``jev-bench``: independent benchmarking (SPECS.md §20.9).
+
+The commands exist to make one thing hard: reporting a number without saying what
+it is. ``jev-bench run --suite banking77`` cannot invent a dataset - the registry
+records that no public suite has been verified yet, and the command fails with the
+blocked reason instead of downloading something and calling it banking77. Local
+data is used through ``--data``/``--train-data``, in the documented format, and
+the report carries the split's sha256.
+
+``--offline`` installs the socket guard, so a run that claims to be offline is one.
+A remote model still needs loopback (``jev serve`` on the same machine); anything
+else is refused, which is the honest reading of "zero external data transfer".
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from dataclasses import asdict
+from typing import Any, Sequence
+
+from jev_contracts.netguard import NetworkAccessBlocked, OfflineGuard
+
+from . import __version__
+from .adapters import BUILTIN_ADAPTERS, AdapterError, build_adapter
+from .datasets.io import DatasetFormatError, load_examples, read_jsonl
+from .datasets.registry import SuiteNotAvailable, all_suites, get_suite
+from .reports.writers import to_markdown, write_reports
+from .runners.runner import RunConfig, compare_adapters, run_benchmark
+
+__all__ = ["main", "build_parser"]
+
+PROG = "jev-bench"
+
+EXIT_OK = 0
+EXIT_FAILURE = 1
+EXIT_USAGE = 2
+
+
+class BenchError(RuntimeError):
+    """A benchmark run cannot proceed; the message says what to do instead."""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description="Vendor-neutral evaluation for structured decision models.",
+    )
+    parser.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    run = subparsers.add_parser("run", help="evaluate one model")
+    _add_run_arguments(run)
+    run.add_argument("--model", default=None, help=f"one of: {', '.join(BUILTIN_ADAPTERS)}")
+    run.set_defaults(handler=_cmd_run)
+
+    compare = subparsers.add_parser("compare", help="evaluate several models on the same data")
+    _add_run_arguments(compare)
+    compare.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        metavar="NAME[=ENDPOINT]",
+        help="repeatable; NAME is a built-in adapter or python:module:factory",
+    )
+    compare.add_argument("--baseline", default=None, help="model to compare the others against")
+    compare.set_defaults(handler=_cmd_compare)
+
+    suites = subparsers.add_parser("suites", help="list the benchmark suites and their status")
+    suites.add_argument("--json", action="store_true")
+    suites.set_defaults(handler=_cmd_suites)
+
+    adapters = subparsers.add_parser("adapters", help="list the built-in adapters")
+    adapters.set_defaults(handler=_cmd_adapters)
+
+    return parser
+
+
+def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--suite", default=None, help="registered suite name (must be verified)")
+    parser.add_argument("--data", default=None, help="test split: JSONL, CSV or JSON")
+    parser.add_argument("--train-data", default=None, help="training split for adapters that train")
+    parser.add_argument("--endpoint", default=None, help="HTTP endpoint for remote models")
+    parser.add_argument("--api-key", default=None, help="bearer token for remote models")
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--split", default="test")
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--bootstrap-samples", type=int, default=1000)
+    parser.add_argument("--confidence", type=float, default=0.95)
+    parser.add_argument("--max-examples", type=int, default=None)
+    parser.add_argument("--critical", action="append", default=[], metavar="LABEL")
+    parser.add_argument("--out", default="./reports", help="report directory")
+    parser.add_argument(
+        "--format",
+        default="json,markdown,html,csv",
+        help="comma-separated: json, markdown, html, csv",
+    )
+    parser.add_argument("--offline", action="store_true", help="block outbound network access")
+    parser.add_argument("--json", action="store_true", help="print the result as JSON")
+
+
+# -- commands --------------------------------------------------------------
+def _cmd_run(args: argparse.Namespace) -> int:
+    examples, train_examples, dataset_id = _load_data(args)
+    if not args.model:
+        raise BenchError(
+            f"--model is required; built-in adapters are {', '.join(BUILTIN_ADAPTERS)}"
+        )
+    adapter = build_adapter(
+        args.model,
+        endpoint=args.endpoint,
+        api_key=args.api_key,
+        batch_size=args.batch_size,
+    )
+    config = _config(args)
+    with _guard(args.offline) as guard:
+        result = run_benchmark(
+            adapter,
+            examples,
+            config=config,
+            train_examples=train_examples,
+            dataset_id=dataset_id,
+        )
+    result["offline"] = {"guard": bool(args.offline), "outbound_attempts": len(guard.attempts)}
+    written = write_reports(result, args.out, formats=_formats(args.format))
+    result["reports"] = written
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True, default=str))
+    else:
+        print(to_markdown(result))
+        print("Reports written:")
+        for fmt, path in sorted(written.items()):
+            print(f"  {fmt}: {path}")
+    return EXIT_OK
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    if len(args.model) < 2:
+        raise BenchError("compare needs at least two --model arguments")
+    examples, train_examples, dataset_id = _load_data(args)
+    models: dict[str, Any] = {}
+    for spec in args.model:
+        name, _, endpoint = spec.partition("=")
+        models[name] = build_adapter(
+            name,
+            endpoint=endpoint or args.endpoint,
+            api_key=args.api_key,
+            batch_size=args.batch_size,
+        )
+    config = _config(args)
+    with _guard(args.offline) as guard:
+        result = compare_adapters(
+            models,
+            examples,
+            config=config,
+            train_examples=train_examples,
+            baseline=args.baseline,
+            dataset_id=dataset_id,
+        )
+    result["offline"] = {"guard": bool(args.offline), "outbound_attempts": len(guard.attempts)}
+    written = write_reports(result, args.out, formats=_formats(args.format), stem="comparison")
+    result["reports"] = written
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True, default=str))
+        return EXIT_OK
+
+    print(f"Comparison against {result['baseline']} on {dataset_id}")
+    print("")
+    print("| Model | Accuracy | 95% CI | Macro-F1 | P95 (ms) | vs baseline | Significant |")
+    print("| ----- | -------- | ------ | -------- | -------- | ----------- | ----------- |")
+    for name, model_result in result["results"].items():
+        headline = model_result["headline"]
+        interval = model_result["accuracy_interval"]
+        comparison = result["comparisons"].get(name)
+        if comparison is None:
+            verdict = "baseline"
+            significant = "-"
+        else:
+            verdict = f"{comparison['difference']:+.4f}"
+            significant = "yes" if comparison["significant"] else "no"
+        print(
+            f"| {name} | {headline['accuracy']:.4f} | "
+            f"{interval['low']:.3f}-{interval['high']:.3f} | {headline['macro_f1']:.4f} | "
+            f"{_fmt_ms(headline['latency_p95_ms'])} | {verdict} | {significant} |"
+        )
+    print("")
+    print(
+        "Differences are paired percentile bootstrap intervals over the same examples; "
+        "'significant' means the interval excludes zero."
+    )
+    print("Reports written:")
+    for fmt, path in sorted(written.items()):
+        print(f"  {fmt}: {path}")
+    return EXIT_OK
+
+
+def _cmd_suites(args: argparse.Namespace) -> int:
+    suites = all_suites()
+    if args.json:
+        print(
+            json.dumps(
+                [asdict(suite) for suite in suites],
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return EXIT_OK
+    print(f"{len(suites)} suites in the registry")
+    print("")
+    print("| Suite | Priority | Task | Verified | Blocker |")
+    print("| ----- | -------- | ---- | -------- | ------- |")
+    for suite in suites:
+        print(
+            f"| {suite.suite_id} | {suite.priority} | {suite.task} | "
+            f"{'yes' if suite.verified else 'NO'} | {suite.blocked_reason or '-'} |"
+        )
+    print("")
+    print(
+        "No public suite is verified yet: none has been imported, licence-reviewed and "
+        "hashed. Use --data to run against a local copy in the documented format."
+    )
+    return EXIT_OK
+
+
+def _cmd_adapters(args: argparse.Namespace) -> int:
+    print("Built-in adapters:")
+    print("  majority        always predicts the most frequent training label")
+    print("  keyword         lexical overlap between context and candidate")
+    print("  tfidf-centroid  TF-IDF centroid classifier (classical baseline)")
+    print("  local-jev       JEV Kit served over HTTP (--endpoint)")
+    print("  http            any model speaking the decision contract (--endpoint)")
+    print("  python:module:factory   a custom adapter implementing the contract")
+    return EXIT_OK
+
+
+# -- helpers ---------------------------------------------------------------
+def _load_data(args: argparse.Namespace) -> tuple[list[Any], list[Any] | None, str]:
+    if args.suite and args.data:
+        raise BenchError("pass --suite or --data, not both")
+    if args.suite:
+        try:
+            suite = get_suite(args.suite)
+        except KeyError as exc:
+            raise BenchError(str(exc)) from exc
+        if not suite.verified:
+            raise BenchError(
+                f"suite {suite.suite_id!r} is registered but not verified: "
+                f"{suite.blocked_reason}. Supply --data with a local copy in the documented "
+                "format instead."
+            )
+        raise BenchError(
+            f"suite {suite.suite_id!r} is verified but this checkout has no pinned copy of it; "
+            "pass --data"
+        )
+    if not args.data:
+        raise BenchError(
+            "no data: pass --data <file> (or --suite for a verified suite). "
+            "'jev-bench suites' lists what is registered and why it is blocked."
+        )
+    examples = load_examples(args.data)
+    train_examples = read_jsonl(args.train_data) if args.train_data else None
+    return examples, train_examples, os.path.basename(args.data)
+
+
+def _config(args: argparse.Namespace) -> RunConfig:
+    return RunConfig(
+        split=args.split,
+        repeats=args.repeats,
+        seed=args.seed,
+        bootstrap_samples=args.bootstrap_samples,
+        confidence=args.confidence,
+        max_examples=args.max_examples,
+        critical_labels=tuple(args.critical),
+    )
+
+
+def _formats(spec: str) -> tuple[str, ...]:
+    formats = tuple(part.strip() for part in spec.split(",") if part.strip())
+    if not formats:
+        raise BenchError("--format needs at least one of json, markdown, html, csv")
+    return formats
+
+
+def _guard(offline: bool) -> OfflineGuard | _NullGuard:
+    return OfflineGuard(allow_loopback=True) if offline else _NullGuard()
+
+
+class _NullGuard:
+    attempts: list[str] = []
+
+    def __enter__(self) -> "_NullGuard":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+
+def _fmt_ms(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2f}"
+
+
+KNOWN_ERRORS = (
+    BenchError,
+    AdapterError,
+    DatasetFormatError,
+    NetworkAccessBlocked,
+    FileNotFoundError,
+)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return EXIT_USAGE
+    try:
+        return int(args.handler(args))
+    except KNOWN_ERRORS as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    except KeyboardInterrupt:  # pragma: no cover
+        print("interrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
