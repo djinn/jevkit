@@ -277,10 +277,20 @@ def _config(args: argparse.Namespace) -> RunConfig:
     )
 
 
+REPORT_FORMATS = ("json", "markdown", "md", "html", "csv")
+
+
 def _formats(spec: str) -> tuple[str, ...]:
     formats = tuple(part.strip() for part in spec.split(",") if part.strip())
     if not formats:
         raise BenchError("--format needs at least one of json, markdown, html, csv")
+    unknown = [fmt for fmt in formats if fmt not in REPORT_FORMATS]
+    if unknown:
+        # validate before the run, so a typo does not cost the evaluation
+        raise BenchError(
+            f"unsupported report format {', '.join(unknown)}; choose from "
+            f"{', '.join(REPORT_FORMATS)}"
+        )
     return formats
 
 

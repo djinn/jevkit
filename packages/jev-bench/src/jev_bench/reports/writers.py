@@ -309,7 +309,10 @@ def _caveats(result: Mapping[str, Any]) -> list[str]:
             "reference hashing encoder rather than UltraBERT, these numbers are not comparable "
             "to published JEV results."
         )
-    if (result.get("headline", {}).get("coverage") or 1.0) < 1.0:
+    coverage = result.get("headline", {}).get("coverage")
+    # 'coverage or 1.0' would treat a model that abstained on *everything* as
+    # having full coverage, because 0.0 is falsy - the worst case silently skipped
+    if coverage is not None and coverage < 1.0:
         notes.append(
             "The model abstained on part of the test set. Accuracy counts those as incorrect; "
             "selective_accuracy and selective_macro_f1 cover answered requests only."
