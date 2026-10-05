@@ -43,3 +43,32 @@ dataset governance is a benchmark concern (SPECS.md §40). Rather than maintain 
 second splitter inside Kit, the CLI imports Bench lazily and tells you to install
 it if it is missing (`pip install jev-kit[bench]`). Every other command needs
 nothing beyond the standard library.
+
+## The guided journey
+
+```bash
+jev quickstart --data claims.csv --directory claims
+```
+
+Nine steps - doctor, init, import, inspect, split, baseline, train, evaluate,
+export - followed by the report SPECS.md §21.1 asks for. It is orchestration, not
+a second implementation: each step calls the same function `jev data`,
+`jev train`, `jev evaluate` and `jev export` call, so a customer who later runs
+one of those by hand gets the identical result. The journey stops at the first
+step that cannot continue and says which one it was.
+
+Two rules govern the report.
+
+* **The baseline is measured.** "Before training" is the majority-class
+  prediction on the validation split of *this* dataset, scored with the same
+  metrics as the model. It is not a quoted figure.
+* **A failed run still reports.** If the model does not beat that floor, the
+  report prints both numbers and lists what to examine - contradictory labels,
+  class imbalance, dataset size - instead of asking the customer to guess. A
+  deployment collision at the last step is reported in the report, not raised as
+  an error that discards nine successful steps.
+
+`--json` prints the same report as a dictionary, and `artifacts/quickstart.json`
+keeps it beside the model. `--deploy` starts the local API when training is done;
+`--serve-seconds N` serves for N seconds instead of until interrupted, which is
+what the acceptance harness uses.

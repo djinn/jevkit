@@ -178,6 +178,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve.set_defaults(handler=_cmd_serve)
 
+    quickstart = subparsers.add_parser(
+        "quickstart", help="run the guided journey from a data file to a served model"
+    )
+    quickstart.add_argument("--data", required=True, help="labelled CSV, JSONL or JSON file")
+    quickstart.add_argument(
+        "--directory",
+        default=None,
+        help="project directory (default: -C, or the directory holding jev.yaml, or here)",
+    )
+    quickstart.add_argument("--profile", default="quickstart",
+                            choices=("quickstart", "standard", "advanced"))
+    quickstart.add_argument("--epochs", type=int, default=None)
+    quickstart.add_argument("--offline", action="store_true", help="force the offline guard on")
+    quickstart.add_argument("--deploy", action="store_true", help="serve the model when done")
+    quickstart.add_argument(
+        "--serve-seconds",
+        type=float,
+        default=None,
+        help="with --deploy, serve for this long instead of until interrupted",
+    )
+    quickstart.add_argument("--json", action="store_true")
+    quickstart.set_defaults(handler=_cmd_quickstart)
+
     status = subparsers.add_parser("status", help="summarise the project state")
     status.add_argument("--json", action="store_true")
     status.set_defaults(handler=_cmd_status)
@@ -548,6 +571,38 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print(f"Model: {model['model_version']} ({model['model_directory']})")
     _print_notes(payload["notes"])
     return 0
+
+
+def _cmd_quickstart(args: argparse.Namespace) -> int:
+    from .quickstart import QuickstartError, render_report, run_quickstart
+
+    config = _config(args, required=False)
+    offline = args.offline or (config.project.offline if config else True)
+    result = None
+    with _guard(offline):
+        try:
+            result = run_quickstart(
+                # --directory wins; otherwise resolve like every other command, so
+                # 'jev -C proj quickstart' creates the project in proj rather than
+                # in whatever directory the shell happened to be in.
+                args.directory or _paths(args).root,
+                data=args.data,
+                offline=offline,
+                deploy=args.deploy,
+                serve_seconds=args.serve_seconds,
+                profile=args.profile,
+                epochs=args.epochs,
+                log=None if args.json else print,
+            )
+        except (QuickstartError, ConfigError) as exc:
+            raise CliError(str(exc)) from exc
+    assert result is not None
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        return 0 if result.success else 1
+    print("")
+    print(render_report(result))
+    return 0 if result.success else 1
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:

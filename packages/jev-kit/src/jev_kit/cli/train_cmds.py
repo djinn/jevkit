@@ -256,6 +256,7 @@ def evaluate_split(
     *,
     split: str = "test",
     model_directory: str | None = None,
+    write: bool = True,
 ) -> dict[str, Any]:
     """Score the trained model on a split through the deployment code path."""
 
@@ -301,10 +302,11 @@ def evaluate_split(
     report["skipped_examples"] = skipped
     report["calibration"] = engine.calibration.to_dict()
     report["warnings"] = list(_model_warnings(engine))
-    os.makedirs(paths.artifacts_dir, exist_ok=True)
-    with open(paths.evaluation_report, "w", encoding="utf-8") as handle:
-        json.dump(report, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    if write:
+        os.makedirs(paths.artifacts_dir, exist_ok=True)
+        with open(paths.evaluation_report, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, sort_keys=True)
+            handle.write("\n")
     return report
 
 
