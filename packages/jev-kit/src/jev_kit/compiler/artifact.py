@@ -221,18 +221,47 @@ class KnowledgeArtifact:
         )
 
     # -- editing ---------------------------------------------------------
-    def with_facts(self, extra: Sequence[SourcedFact], *, version: int) -> KnowledgeArtifact:
-        """Return a new in-memory version with additional facts."""
+    def with_facts(
+        self,
+        extra: Sequence[SourcedFact],
+        *,
+        version: int,
+        sources: Sequence[SourceDocument] = (),
+    ) -> KnowledgeArtifact:
+        """Return a new in-memory version with additional facts.
 
-        merged = {fact.fact.subject: fact for fact in self.facts}
+        A fact is keyed by subject, so a revised document replaces the fact it
+        used to state rather than leaving both in the artifact. Facts whose source
+        document is being replaced are dropped first: an old sentence that no
+        longer exists in the source must not keep answering questions.
+
+        ``sources`` are the documents this revision came from. A document with an
+        existing ``source_id`` replaces the old entry, because the whole point of
+        an update is that the citation now points at new text.
+        """
+
+        incoming_sources = {document.source_id: document for document in sources}
+        kept = [fact for fact in self.facts if fact.source_id not in incoming_sources]
+        merged = {fact.fact.subject: fact for fact in kept}
         for fact in extra:
             merged[fact.fact.subject] = fact
+
         manifest = dict(self.manifest)
         manifest["version"] = version
         manifest["facts"] = {
             "count": len(merged),
             "subjects": sorted(merged),
         }
+        if incoming_sources:
+            source_entries = {
+                str(entry["source_id"]): dict(entry)
+                for entry in manifest.get("sources") or []
+            }
+            for source_id, document in incoming_sources.items():
+                source_entries[source_id] = document.to_dict()
+            manifest["sources"] = [
+                source_entries[source_id] for source_id in sorted(source_entries)
+            ]
         return KnowledgeArtifact(
             manifest=manifest,
             table=self.table,

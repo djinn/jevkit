@@ -56,40 +56,71 @@ class SourcedFact:
         }
 
 
+def read_source_file(path: str) -> SourceDocument:
+    """Read one approved document, recording the hash that provenance cites."""
+
+    name = os.path.basename(path)
+    suffix = os.path.splitext(name)[1].lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise SourceError(
+            f"unsupported knowledge source {name!r}; approved formats are "
+            + ", ".join(SUPPORTED_SUFFIXES)
+        )
+    if not os.path.isfile(path):
+        raise SourceError(f"knowledge source {path!r} does not exist")
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SourceError(f"{name!r} is not valid UTF-8: {exc}") from exc
+    return SourceDocument(
+        source_id=os.path.splitext(name)[0],
+        path=path,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        bytes=len(raw),
+        text=text,
+    )
+
+
+def read_source_files(paths: Sequence[str]) -> list[SourceDocument]:
+    """Read an explicit list of documents, refusing duplicates of a source id.
+
+    Two files with the same stem would both claim the same ``source_id``, and a
+    citation that names one of them would be ambiguous. Refusing is cheaper than
+    discovering it during an audit.
+    """
+
+    documents: list[SourceDocument] = []
+    seen: dict[str, str] = {}
+    for path in paths:
+        document = read_source_file(path)
+        if document.source_id in seen:
+            raise SourceError(
+                f"two knowledge sources share the id {document.source_id!r} "
+                f"({seen[document.source_id]!r} and {path!r}); rename one of them"
+            )
+        seen[document.source_id] = path
+        documents.append(document)
+    if not documents:
+        raise SourceError("no knowledge sources were supplied")
+    return documents
+
+
 def read_sources(directory: str, *, version: int = 0) -> list[SourceDocument]:
     if not os.path.isdir(directory):
         raise SourceError(f"knowledge source directory {directory!r} does not exist")
 
-    documents: list[SourceDocument] = []
-    for name in sorted(os.listdir(directory)):
-        path = os.path.join(directory, name)
-        if os.path.isdir(path):
-            continue
-        suffix = os.path.splitext(name)[1].lower()
-        if suffix not in SUPPORTED_SUFFIXES:
-            raise SourceError(
-                f"unsupported knowledge source {name!r}; approved formats are "
-                + ", ".join(SUPPORTED_SUFFIXES)
-            )
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise SourceError(f"{name!r} is not valid UTF-8: {exc}") from exc
-        documents.append(
-            SourceDocument(
-                source_id=os.path.splitext(name)[0],
-                path=path,
-                sha256=hashlib.sha256(raw).hexdigest(),
-                bytes=len(raw),
-                text=text,
-            )
-        )
-
-    if not documents:
+    paths = [
+        os.path.join(directory, name)
+        for name in sorted(os.listdir(directory))
+        if not os.path.isdir(os.path.join(directory, name))
+    ]
+    if not paths:
         raise SourceError(f"no knowledge sources found in {directory!r}")
-    return documents
+    # Every file in the directory must be readable: skipping an unsupported
+    # format silently would mean compiling a corpus that is not the corpus.
+    return read_source_files(paths)
 
 
 def extract_sourced_facts(documents: Sequence[SourceDocument]) -> list[SourcedFact]:
@@ -182,6 +213,8 @@ __all__ = [
     "canonicalize",
     "extract_sourced_facts",
     "iter_chunks",
+    "read_source_file",
+    "read_source_files",
     "read_sources",
     "terminology_mappings",
 ]

@@ -341,3 +341,50 @@ def test_promotion_flags_footprint_and_latency_overruns() -> None:
     assert "footprint" in failures
     assert "fact update latency" in failures
     assert "inference overhead" in failures
+
+
+# -- source reading and versioned updates --------------------------------
+def test_reading_an_explicit_source_list_refuses_two_files_with_one_id(tmp_path) -> None:
+    from jev_kit.compiler.extraction import SourceError, read_source_files
+
+    first = tmp_path / "a"
+    second = tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    (first / "policy.md").write_text("The limit is A$1,000.\n", encoding="utf-8")
+    (second / "policy.txt").write_text("The limit is A$2,000.\n", encoding="utf-8")
+
+    with pytest.raises(SourceError, match="share the id 'policy'"):
+        read_source_files([str(first / "policy.md"), str(second / "policy.txt")])
+
+
+def test_a_revised_document_replaces_its_old_facts_not_duplicates_them(tmp_path) -> None:
+    from jev_kit.compiler.extraction import extract_sourced_facts, read_source_files
+
+    policies = tmp_path / "policies"
+    policies.mkdir()
+    document = policies / "claims_policy.txt"
+    document.write_text("The approval limit is A$15,000 for a standard claim.\n", encoding="utf-8")
+
+    artifact = KnowledgeArtifact.build(
+        sources_directory=str(policies),
+        encoder=_encoder(),
+        examples=None,
+        version=1,
+    )
+    assert artifact.facts_by_subject["approval_limit"].fact.value.amount == 15000
+
+    document.write_text("The approval limit is A$20,000 for a standard claim.\n", encoding="utf-8")
+    revised = read_source_files([str(document)])
+    facts = [
+        type(fact)(fact=fact.fact, source_id=fact.source_id, source_version=2)
+        for fact in extract_sourced_facts(revised)
+    ]
+    updated = artifact.with_facts(facts, version=2, sources=revised)
+
+    assert updated.version == 2
+    assert updated.facts_by_subject["approval_limit"].fact.value.amount == 20000
+    assert updated.facts_by_subject["approval_limit"].source_version == 2
+    # The source list records the new text, not the old one.
+    sources = {entry["source_id"]: entry for entry in updated.manifest["sources"]}
+    assert sources["claims_policy"]["sha256"] == revised[0].sha256

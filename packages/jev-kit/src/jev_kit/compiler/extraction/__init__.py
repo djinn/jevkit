@@ -10,6 +10,8 @@ from .sources import (
     canonicalize,
     extract_sourced_facts,
     iter_chunks,
+    read_source_file,
+    read_source_files,
     read_sources,
     terminology_mappings,
 )
@@ -22,6 +24,8 @@ __all__ = [
     "canonicalize",
     "extract_sourced_facts",
     "iter_chunks",
+    "read_source_file",
+    "read_source_files",
     "read_sources",
     "terminology_mappings",
 ]

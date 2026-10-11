@@ -201,6 +201,54 @@ def build_parser() -> argparse.ArgumentParser:
     quickstart.add_argument("--json", action="store_true")
     quickstart.set_defaults(handler=_cmd_quickstart)
 
+    knowledge = subparsers.add_parser(
+        "knowledge", help="compile and version enterprise knowledge (experimental)"
+    )
+    knowledge_sub = knowledge.add_subparsers(dest="knowledge_command", metavar="ACTION")
+
+    k_compile = knowledge_sub.add_parser("compile", help="compile a directory of source documents")
+    k_compile.add_argument("--source", required=True, help="directory of .txt/.md policy documents")
+    k_compile.add_argument("--version", type=int, default=None, help="version to publish")
+    k_compile.add_argument("--knowledge-id", default=None, help="artifact id (default: project name)")
+    k_compile.add_argument(
+        "--examples",
+        default=None,
+        help="labelled JSONL for the association table (default: knowledge-eligible splits)",
+    )
+    k_compile.add_argument(
+        "--experimental",
+        action="store_true",
+        help="run once without knowledge.enabled: true in jev.yaml",
+    )
+    k_compile.add_argument("--json", action="store_true")
+    k_compile.set_defaults(handler=_cmd_knowledge_compile)
+
+    k_status = knowledge_sub.add_parser("status", help="list published versions and the active one")
+    k_status.add_argument("--json", action="store_true")
+    k_status.set_defaults(handler=_cmd_knowledge_status)
+
+    k_diff = knowledge_sub.add_parser("diff", help="compare two published versions")
+    k_diff.add_argument("--from", dest="from_version", type=int, default=None)
+    k_diff.add_argument("--to", dest="to_version", type=int, default=None)
+    k_diff.add_argument("--json", action="store_true")
+    k_diff.set_defaults(handler=_cmd_knowledge_diff)
+
+    k_update = knowledge_sub.add_parser(
+        "update", help="publish a new version from revised source documents"
+    )
+    k_update.add_argument(
+        "--file", required=True, help="JSON update file listing documents under 'sources'"
+    )
+    k_update.add_argument("--version", type=int, default=None)
+    k_update.add_argument("--experimental", action="store_true")
+    k_update.add_argument("--json", action="store_true")
+    k_update.set_defaults(handler=_cmd_knowledge_update)
+
+    k_rollback = knowledge_sub.add_parser("rollback", help="activate an earlier published version")
+    k_rollback.add_argument("--version", type=int, default=None, help="default: the version before")
+    k_rollback.add_argument("--json", action="store_true")
+    k_rollback.set_defaults(handler=_cmd_knowledge_rollback)
+
     status = subparsers.add_parser("status", help="summarise the project state")
     status.add_argument("--json", action="store_true")
     status.set_defaults(handler=_cmd_status)
@@ -605,6 +653,84 @@ def _cmd_quickstart(args: argparse.Namespace) -> int:
     return 0 if result.success else 1
 
 
+def _cmd_knowledge_compile(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import (
+        KnowledgeCommandError,
+        compile_knowledge,
+        render_compile,
+    )
+
+    config = _config(args, required=False)
+    try:
+        report = compile_knowledge(
+            _paths(args),
+            config,
+            source=args.source if os.path.isabs(args.source) else os.path.join(_paths(args).root, args.source),
+            version=args.version,
+            knowledge_id=args.knowledge_id,
+            examples_file=args.examples,
+            allow_experimental=args.experimental,
+        )
+    except KnowledgeCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_compile(report))
+    return 0
+
+
+def _cmd_knowledge_status(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import knowledge_status, render_status
+
+    report = knowledge_status(_paths(args))
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_status(report))
+    return 0
+
+
+def _cmd_knowledge_diff(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import KnowledgeCommandError, diff_versions, render_diff
+
+    try:
+        report = diff_versions(
+            _paths(args), from_version=args.from_version, to_version=args.to_version
+        )
+    except KnowledgeCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_diff(report))
+    return 0
+
+
+def _cmd_knowledge_update(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import (
+        KnowledgeCommandError,
+        render_update,
+        update_knowledge,
+    )
+
+    config = _config(args, required=False)
+    try:
+        report = update_knowledge(
+            _paths(args),
+            config,
+            file=args.file,
+            version=args.version,
+            allow_experimental=args.experimental,
+        )
+    except KnowledgeCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_update(report))
+    return 0
+
+
+def _cmd_knowledge_rollback(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import KnowledgeCommandError, render_rollback, rollback_knowledge
+
+    try:
+        report = rollback_knowledge(_paths(args), version=args.version)
+    except KnowledgeCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_rollback(report))
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     from ..api.app import DecisionApi
 
@@ -682,7 +808,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "command", None):
         parser.print_help()
         return 2
-    handler = args.handler
+    handler = getattr(args, "handler", None)
+    if handler is None:
+        # A grouping command such as 'jev knowledge' with no action: print that
+        # group's help rather than raising AttributeError.
+        try:
+            parser.parse_args([args.command, "--help"])
+        except SystemExit:  # argparse prints the help and exits; keep our own code
+            pass
+        return 2
     try:
         return int(handler(args))
     except KNOWN_ERRORS as exc:

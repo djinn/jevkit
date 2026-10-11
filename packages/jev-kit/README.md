@@ -72,3 +72,37 @@ Two rules govern the report.
 keeps it beside the model. `--deploy` starts the local API when training is done;
 `--serve-seconds N` serves for N seconds instead of until interrupted, which is
 what the acceptance harness uses.
+
+## Knowledge, when it is earned
+
+```bash
+jev knowledge compile --source ./policies --experimental
+jev knowledge status
+jev knowledge diff
+jev knowledge update --file policy-update.json
+jev knowledge rollback --version 1
+```
+
+The compiler is experimental: SPECS.md §17.2 sets promotion criteria it has not
+met, so `knowledge.enabled` is `false` in `jev.yaml` and every command above
+refuses to run without `knowledge.enabled: true` (which itself requires
+`experimental: true`) or a one-off `--experimental`.
+
+Compilation reads a directory of `.txt`/`.md` documents and writes a versioned
+artifact under `knowledge/versions/vN`: typed facts with the file, span and
+pattern that produced each one, mined terminology, and - when labelled data is
+available - a sparse class-association table. Association tables are built only
+from splits the dataset manifest marks knowledge-eligible; the manifest contract
+refuses to mark a test split eligible, so evaluation data cannot reach an artifact.
+
+An update takes documents, not facts. `policy-update.json` lists the revised
+sources; the facts of a replaced document are dropped before the new ones are
+merged, because a sentence that no longer exists in the source must not keep
+answering questions. `jev knowledge diff` reports every added, removed and changed
+fact with its source, which is the review an insurer needs before activating v2.
+
+Rollback activates an earlier published version without deleting anything:
+versions are immutable, so "roll back" means "point serving at v1", not "undo".
+The learned gate starts at zero scale, so a compiled artifact is cited as evidence
+but changes no decision score until a gate is fitted. Every command's report says
+so rather than leaving the operator to discover it.
