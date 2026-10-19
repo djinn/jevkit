@@ -51,3 +51,37 @@ packages is enough to run the CLI, the API and the benchmark runner offline.
 | Two independent products (§40) | Bench does not import Kit at runtime; Kit advertises an adapter only through `jev_contracts`. |
 | One backbone (§2.1) | UltraBERT 150M only; a dependency-free reference encoder exists for development and CI. |
 | Governance precedence (§31) | Mandatory policy > authoritative facts > calculations > neural score > abstention. |
+
+## Offline distribution
+
+```bash
+python3 scripts/build_offline_bundle.py bundles/jev-1.0 \
+  --model dist \
+  --wheelhouse wheelhouse/ \
+  --docs docs/ \
+  --licences LICENSE \
+  --development
+
+python3 scripts/verify_artifacts.py bundles/jev-1.0
+```
+
+The bundle follows the SPECS.md §27 layout and verifies itself: `checksums.sha256`
+covers every file except itself and `signatures/`, and `manifest.json` repeats the
+per-file hashes, so a replaced file and a manifest rewritten to match it are both
+caught. `install.sh` verifies the checksums and then installs from `wheels/` with
+`--no-index`; with no checksum tool present it stops rather than install files it
+cannot check.
+
+Two things the bundle will not pretend:
+
+* **A development bundle is not a release bundle.** §27 requires the *approved*
+  model checkpoint. Until JEV-002 pins one, the builder refuses unless you pass
+  `--development`, and the manifest status reads `development`.
+* **Hashes are not a signature.** An unsigned bundle verifies its integrity and
+  says it is unsigned; `--require-signature` turns that into a failure so a
+  release pipeline cannot forget. The signature itself comes from the operator's
+  PKI and is carried in `signatures/`.
+
+Sections of the §27 layout that this product cannot fill - tokenizers for a hashed
+n-gram encoder, container images published separately - are named in the manifest
+under `absent` with the reason.
