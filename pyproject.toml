@@ -13,7 +13,10 @@ pythonpath = [
     "packages/jev-bench/src",
     "packages/jev-kit/src",
 ]
-addopts = "-ra"
+addopts = "-ra -m \"not acceptance\""
+markers = [
+    "acceptance: the 60-minute release gate (slow, builds a project from nothing)",
+]
 filterwarnings = ["error::DeprecationWarning:jev_.*"]
 
 [tool.ruff]
