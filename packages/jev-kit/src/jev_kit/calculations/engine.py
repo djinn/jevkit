@@ -286,7 +286,15 @@ class CalculationEngine:
         for dependency in item.dependencies:
             if dependency in self.derived:
                 self._evaluate_derived(dependency)
-        item.value = _evaluate_node(item.tree.body, self._namespace())
+        try:
+            item.value = _evaluate_node(item.tree.body, self._namespace())
+        except ZeroDivisionError as exc:
+            # A deterministic engine that leaks ZeroDivisionError hands the API an
+            # uncontrolled exception, and the operator an internal error instead of
+            # the name of the calculation that cannot be evaluated.
+            raise CalculationError(
+                f"cannot evaluate {name!r}: division by zero in {item.expression!r}"
+            ) from exc
         item.computed = True
         item.stale = False
         item.recompute_count += 1
