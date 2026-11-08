@@ -130,16 +130,21 @@ def calibration_report(
             continue
         mean_confidence = sum(confidence for confidence, _ in bucket) / len(bucket)
         hit_rate = sum(correct for _, correct in bucket) / len(bucket)
-        entry = CalibrationBin(
-            lower=round(lower, 6),
-            upper=round(upper, 6),
-            count=len(bucket),
-            mean_confidence=round(mean_confidence, 6),
-            accuracy=round(hit_rate, 6),
+        # Accumulate from the unrounded bucket statistics. The reported bin
+        # carries six decimals for reading; weighting those rounded values would
+        # make ECE disagree with an identical implementation by a last digit.
+        gap = abs(mean_confidence - hit_rate)
+        entries.append(
+            CalibrationBin(
+                lower=round(lower, 6),
+                upper=round(upper, 6),
+                count=len(bucket),
+                mean_confidence=round(mean_confidence, 6),
+                accuracy=round(hit_rate, 6),
+            )
         )
-        entries.append(entry)
-        ece += (len(bucket) / total) * entry.gap
-        max_error = max(max_error, entry.gap)
+        ece += (len(bucket) / total) * gap
+        max_error = max(max_error, gap)
 
     return CalibrationReport(
         ece=round(ece, 6),

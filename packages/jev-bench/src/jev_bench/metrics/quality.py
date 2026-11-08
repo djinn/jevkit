@@ -144,11 +144,26 @@ def classification_metrics(
     supports = Counter(y_true)
     total = len(y_true)
 
-    macro_f1 = sum(item.f1 for item in per_class.values()) / len(per_class)
-    macro_precision = sum(item.precision for item in per_class.values()) / len(per_class)
-    macro_recall = sum(item.recall for item in per_class.values()) / len(per_class)
+    # Aggregate before rounding. Averaging the per-class values that have already
+    # been rounded to six places can move macro-F1 in the last digit, and a
+    # benchmark number that disagrees with an identical metric elsewhere by 1e-6
+    # is a support ticket even when both implementations are "right".
+    precise = []
+    for row_index in range(len(order)):
+        true_positive = matrix[row_index][row_index]
+        support = sum(matrix[row_index])
+        predicted = sum(matrix[column][row_index] for column in range(len(order)))
+        precision = _safe_div(true_positive, predicted)
+        recall = _safe_div(true_positive, support)
+        precise.append(
+            (precision, recall, _safe_div(2 * precision * recall, precision + recall), support)
+        )
+
+    macro_f1 = sum(item[2] for item in precise) / len(precise)
+    macro_precision = sum(item[0] for item in precise) / len(precise)
+    macro_recall = sum(item[1] for item in precise) / len(precise)
     weighted_f1 = (
-        sum(item.f1 * item.support for item in per_class.values()) / total if total else 0.0
+        sum(item[2] * item[3] for item in precise) / total if total else 0.0
     )
 
     # micro over the full confusion matrix is the same as accuracy for
