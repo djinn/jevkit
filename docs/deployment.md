@@ -1,0 +1,118 @@
+# Deployment
+
+```bash
+jev export --output ./dist
+jev serve --model ./dist --host 127.0.0.1 --port 8080
+```
+
+The server is a single process, synchronous, loopback-bound by default. There is
+no ASGI stack and no dependency beyond the standard library, because the deployment
+target is a laptop in a room with no network.
+
+## Configuration
+
+| Setting | Default | Why |
+| ------- | ------- | --- |
+| `host` | `127.0.0.1` | Loopback unless an operator deliberately changes it |
+| `port` | `8080` | `--port 0` binds any free port and reports it |
+| `api_key` | `$JEV_API_KEY` | Required for any non-loopback bind; minimum 16 characters |
+| `max_body_bytes` | 262144 | Checked before the body is read |
+| `max_batch_size` | 32 | Batches above this are refused, not truncated |
+| `max_concurrent_requests` | 16 | Bounded semaphore; excess requests get a typed 429 |
+| `max_sessions` | 1000 | Sessions beyond this are refused, not silently evicted |
+| `sessions_path` | `:memory:` | A SQLite file survives restarts |
+
+Two refusals are worth knowing about, because both are deliberate:
+
+* binding off loopback without a key is an error at construction, not a warning
+  at startup;
+* a bearer token shorter than 16 characters is refused - "hunter2" looks like
+  protection and is worse than nothing.
+
+The key is compared with `hmac.compare_digest` and never appears in `repr`, in
+`describe()`, in `/v1/health`, in `/v1/metrics`, or in logs.
+
+```bash
+jev serve --check            # load the bundle, print config and routes, exit
+```
+
+## Routes (SPECS.md §22)
+
+| Method | Path | Notes |
+| ------ | ---- | ----- |
+| POST | `/v1/decide` | One decision |
+| POST | `/v1/decide/batch` | Up to `max_batch_size` |
+| POST | `/v1/sessions` | Create a session |
+| POST | `/v1/sessions/{id}/events` | Append text; facts and corrections are extracted |
+| GET | `/v1/sessions/{id}/state` | Active facts, calculations, conflicts |
+| DELETE | `/v1/sessions/{id}` | Release it |
+| POST | `/v1/knowledge/update` | Activate a compiled knowledge version |
+| GET | `/v1/models` | Model description and limitations |
+| GET | `/v1/health` | Unauthenticated liveness |
+| GET | `/v1/metrics` | Prometheus text |
+
+Anything else is a 404. An unsupported method on a real path is a 405 with an
+`Allow` header, not `http.server`'s HTML 501.
+
+## Errors
+
+Every failure is a typed JSON body - schema violation, oversized body, bad token,
+rate limit, internal error - because SPECS.md §10 requires 100% schema validity
+including error responses. Unexpected exceptions are logged and reported
+generically: an internal message can quote request content.
+
+```json
+{"error": {"code": "SCHEMA_VALIDATION_FAILED", "message": "request failed schema validation",
+           "issues": [{"field": "choices", "message": "at least two candidates are required"}]},
+ "schema_version": "1.0"}
+```
+
+## Limits that prevent memory exhaustion
+
+* `Content-Length` is checked before the body is read. An oversized request gets
+  `413` and `Connection: close` and the body is **not** drained - reading ahead to
+  be polite is exactly the memory exhaustion the limit exists to prevent.
+* Chunked bodies are refused as an `INVALID_REQUEST` because they cannot be
+  size-checked before reading; the client is told to send `Content-Length`.
+* Concurrency is a bounded semaphore. When it is full the answer is a typed `429`
+  rather than an unbounded queue of waiting requests.
+
+## Sessions
+
+A session accumulates typed facts with provenance, applies corrections by
+authority, recalculates dependent values and reports conflicts. Sessions are
+isolated: a fact in one session is invisible to another, and the acceptance
+harness checks that with two sessions holding different facts.
+
+`--sessions-path state.db` makes sessions survive a restart. The SQLite file is
+the operator's to back up; nothing is written anywhere else.
+
+## Knowledge
+
+Serving compiled knowledge requires `knowledge.enabled: true` and a compiled
+directory:
+
+```bash
+jev serve --model ./dist --knowledge-dir ./knowledge
+```
+
+The learned gate starts at zero scale, so compiled knowledge is cited as evidence
+but changes no decision score until a gate is fitted. `GET /v1/models` says so in
+`limitations`.
+
+## Metrics
+
+`/v1/metrics` is Prometheus text: request counters by endpoint template and status
+class, a duration sum/count/max, rejections, uptime and engine counters. There are
+no quantiles, because a summary cannot produce them and a fabricated p95 is worse
+than no p95.
+
+Labels come from a fixed set. Nothing from the request becomes a label, so a
+client cannot create an unbounded series.
+
+## Offline proof
+
+`jev serve --offline` installs the socket guard for the process lifetime: loopback
+is allowed, everything else raises and is recorded. The container is still the
+outer control - a process guard does not stop a C extension that opens a socket
+without going through the `socket` module.

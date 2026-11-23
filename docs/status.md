@@ -1,0 +1,68 @@
+# Status
+
+**Pre-alpha. Nothing in this repository is certified.**
+
+The specification is `SPECS.md` v1.0. Every number, threshold and capability in it
+is a target. This page records what is implemented, what is measured, and what is
+still a promise - because a product that reports 94.1% Macro-F1 without saying
+which encoder produced it is not reporting anything.
+
+## Where the release gate stands
+
+`make acceptance` runs the 22-check SPECS.md §36 checklist against a project built
+from nothing. On a clean checkout of this repository it reports **18 / 22**: 18
+pass, 0 fail, 4 blocked.
+
+| Blocked check | Waiting on |
+| ------------- | ---------- |
+| Pretrained baseline evaluated | a pinned UltraBERT 150M checkpoint (JEV-002); the pin table is empty, so no pretrained-backbone baseline can be run |
+| Offline bundle signature and hashes verified | an operator signature; the builder verifies hashes and refuses to call an unsigned bundle a release artifact |
+| Clean installation without network access | a wheelhouse inside the bundle; the runtime is standard library only, so no wheels exist to install from |
+| Critical-class regression checks passed | a designated critical class (`--critical-class`); the harness refuses to invent one |
+
+Blocked is not passed. A blocked line stays blocked until the artefact exists.
+
+## What is implemented and tested
+
+| Area | State | Evidence |
+| ---- | ----- | -------- |
+| Contracts (`jev-contracts`) | Implemented | `tests/unit/contracts` |
+| Reference encoder, decision head, training, calibration | Implemented; reference encoder only | `tests/unit/kit/test_training.py`, `test_calibration.py` |
+| Data import, inspect, leakage-safe split, manifest | Implemented (in `jev-bench`, used by `jev data`) | `tests/unit/bench`, `test_cli.py` |
+| `jev.yaml` project contract | Implemented; refuses claims it cannot honour | `test_config.py` |
+| CLI: doctor, init, data, train, evaluate, export, serve, quickstart, status, knowledge | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py` |
+| Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
+| Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
+| Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
+| Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |
+| Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
+| Security controls | Implemented and tested | `tests/security/test_controls.py` |
+| Python SDK (`from jev import DecisionEngine`) | Not implemented | - |
+| Leaderboard, Pareto front (§10.1) | Not implemented | - |
+| Containers (§28) | Not built | - |
+| UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
+
+## What the numbers mean
+
+* Every quality number produced by this repository so far comes from the
+  **reference hashing encoder**, not UltraBERT. Reports say so in the text, in
+  `--json`, and in `GET /v1/models`.
+* Latency is measured on the machine that ran it. There is no certified laptop
+  profile yet, so no latency figure here is a §37 acceptance result.
+* Energy per decision is reported as `null`. Nothing measures it, and a plausible
+  number in that field would be worse than an empty one.
+* The 60-minute quickstart promise is a budget, not a measurement: the harness
+  measures its own runs and reports the duration, and on the synthetic dataset
+  that duration is seconds, not an hour.
+
+## Known gaps
+
+1. No pinned UltraBERT checkpoint, so the §35 reference workload (BANKING77-derived
+   500/200/500) has not been run.
+2. No pretrained baseline, therefore no "beats baseline" claim against anything
+   but the majority-class floor.
+3. Compiled knowledge cannot change a decision score until a gate is fitted; the
+   gate fitting command is not exposed yet.
+4. The Python SDK shape from §23 is documented but not implemented.
+5. `make lint` requires `ruff`, which is not installed in the development
+   environment used to build this repository.

@@ -12,8 +12,13 @@ The specification both products are built against is [`SPECS.md`](SPECS.md).
 
 > **Status: pre-alpha.** Nothing in this repository is certified. The 60-minute
 > release promise, the UltraBERT backbone and the compiled-knowledge promotion
-> criteria are targets, not measurements. See `docs/status.md` for the current
-> verification state and `SPECS.md §48` for the outstanding blockers.
+> criteria are targets, not measurements. See [`docs/status.md`](docs/status.md)
+> for the current verification state and `SPECS.md §48` for the outstanding
+> blockers.
+
+Guides: [quickstart](docs/quickstart.md) · [hardware](docs/hardware.md) ·
+[training](docs/training.md) · [deployment](docs/deployment.md) ·
+[benchmarking](docs/benchmarking.md) · [air-gapped installation](docs/airgap.md)
 
 ## Layout
 
