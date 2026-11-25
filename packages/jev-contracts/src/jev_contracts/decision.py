@@ -128,6 +128,12 @@ class DecisionRequest:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        # ``None`` means "I have no identifier for this", not "answer me without
+        # one": every response must carry the request id it belongs to
+        # (SPECS.md §10), so a request that arrives without one is assigned one
+        # here rather than failing later inside the response contract.
+        if self.request_id is None:
+            object.__setattr__(self, "request_id", new_request_id())
         self.validate()
 
     # -- validation ------------------------------------------------------
@@ -178,7 +184,9 @@ class DecisionRequest:
                     )
                 )
 
-        if self.request_id is not None and not _REQUEST_ID.match(str(self.request_id)):
+        if not isinstance(self.request_id, str):
+            issues.append(Issue("request_id", "expected a string"))
+        elif not _REQUEST_ID.match(self.request_id):
             issues.append(Issue("request_id", "must match [A-Za-z0-9_.:-]{1,64}"))
 
         if self.decision_type is DecisionType.ORDINAL and self.ordinal_scale is not None:

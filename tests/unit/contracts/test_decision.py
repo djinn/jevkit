@@ -26,6 +26,20 @@ def test_request_id_is_generated_when_absent() -> None:
     assert len(request.request_id) == len("req_") + 12
 
 
+def test_an_explicit_none_request_id_is_replaced_not_kept() -> None:
+    """Every response must name its request, so a null id cannot survive.
+
+    The alternative -- passing ``None`` through -- lets a request validate and
+    then fail inside the response contract, which is the least useful place to
+    discover the problem.
+    """
+
+    request = DecisionRequest(question="Route this", choices=("A", "B"), request_id=None)
+    assert isinstance(request.request_id, str)
+    assert request.request_id.startswith("req_")
+    assert request.to_dict()["request_id"] == request.request_id
+
+
 def test_two_choices_minimum_is_enforced() -> None:
     with pytest.raises(SchemaError) as excinfo:
         DecisionRequest(question="Route this", choices=("A",))
