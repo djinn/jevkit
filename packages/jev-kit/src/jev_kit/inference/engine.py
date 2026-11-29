@@ -138,15 +138,17 @@ class DecisionEngine:
     ) -> DecisionResponse:
         """Convenience wrapper for the Python SDK."""
 
-        kwargs: dict[str, Any] = {
-            "question": question,
-            "context": context,
-            "choices": tuple(choices),
-            "decision_type": decision_type,
-        }
-        if request_id is not None:
-            kwargs["request_id"] = request_id
-        return self.decide(DecisionRequest(**kwargs))
+        return self.decide(
+            DecisionRequest(
+                question=question,
+                context=context,
+                choices=tuple(choices),
+                decision_type=decision_type,
+                # ``None`` is fine: the request contract assigns an id, because a
+                # decision without a request id cannot be traced back to its ask.
+                request_id=request_id,
+            )
+        )
 
     # -- internals -------------------------------------------------------
     def _decide(self, request: DecisionRequest, started: float) -> DecisionResponse:
