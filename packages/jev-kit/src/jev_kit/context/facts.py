@@ -19,7 +19,7 @@ import sqlite3
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from ..calculations.quantity import Money
 
@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS facts (
     superseded_seq INTEGER
 );
 CREATE INDEX IF NOT EXISTS facts_session_subject ON facts (session_id, subject, superseded_by);
+CREATE TABLE IF NOT EXISTS calculations (
+    session_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    expression TEXT NOT NULL,
+    sequence INTEGER NOT NULL,
+    PRIMARY KEY (session_id, name)
+);
 CREATE TABLE IF NOT EXISTS events (
     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL,
@@ -211,6 +218,32 @@ class FactStore:
         correction = Correction(subject, current, fact, "authority" if authority > current.authority else "correction")
         self._log("fact_corrected", correction.to_dict())
         return fact, correction
+
+    # -- calculation definitions -----------------------------------------
+    def save_calculations(self, definitions: Mapping[str, str]) -> None:
+        """Persist derived formulas so a restart can resolve them again.
+
+        A session that recovers its input facts but not the formulas those facts
+        feed has recovered half of its state, which is the half that never shows up
+        in a snapshot.
+        """
+
+        for sequence, (name, expression) in enumerate(definitions.items()):
+            self._connection.execute(
+                "INSERT INTO calculations (session_id, name, expression, sequence) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(session_id, name) DO UPDATE SET "
+                "expression = excluded.expression, sequence = excluded.sequence",
+                (self.session_id, name, expression, sequence),
+            )
+        self._connection.commit()
+
+    def calculations(self) -> dict[str, str]:
+        rows = self._connection.execute(
+            "SELECT name, expression FROM calculations WHERE session_id = ? ORDER BY sequence, name",
+            (self.session_id,),
+        ).fetchall()
+        return {name: expression for name, expression in rows}
 
     def supersede(self, fact_id: int, by_fact_id: int) -> None:
         self._supersede(fact_id, by_fact_id)

@@ -146,6 +146,7 @@ class Session:
                 else:
                     rejected.append(outcome)
 
+        self._persist_calculations()
         stale = self.calculations.stale_names()
         recalculated = self._sync_calculations()
         conflicts = tuple(self.store.conflicts())
@@ -170,6 +171,17 @@ class Session:
             missing_facts=missing,
             reason_codes=tuple(_dedupe(reason_codes)),
         )
+
+    def define_calculation(self, name: str, expression: str) -> None:
+        """Define a derived value and persist the formula with the session.
+
+        Callers can also reach ``session.calculations.define`` directly, and an
+        append will persist whatever is defined by then; this method is the path
+        that makes the formula durable at the moment it is authored.
+        """
+
+        self.calculations.define(name, expression)
+        self._persist_calculations()
 
     # -- reading ---------------------------------------------------------
     def snapshot(self) -> dict[str, Any]:
@@ -279,7 +291,26 @@ class Session:
             pass
         return updated
 
+    def _persist_calculations(self) -> None:
+        definitions = self.calculations.definitions()
+        if definitions:
+            self.store.save_calculations(definitions)
+
     def _restore_calculations(self) -> None:
+        """Re-attach the formulas a previous process authored, then the inputs.
+
+        Formulas are restored first so that the recalculation triggered by the
+        facts has something to compute; doing it the other way round would leave
+        every derived value stale on the first append after a restart.
+        """
+
+        for name, expression in self.store.calculations().items():
+            try:
+                self.calculations.define(name, expression)
+            except CalculationError:
+                # A stored formula that no longer parses must not stop the session
+                # from starting; it surfaces as a missing value instead.
+                continue
         self._sync_calculations()
 
 

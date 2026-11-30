@@ -205,6 +205,15 @@ class CalculationEngine:
             )
         self._check_cycles()
 
+    def definitions(self) -> dict[str, str]:
+        """Derived names and their expressions, in authoring order.
+
+        Order matters because a derived value may depend on an earlier one, and a
+        restore that redefines them out of order would fail to resolve.
+        """
+
+        return {name: item.expression for name, item in self.derived.items()}
+
     # -- evaluation ------------------------------------------------------
     def value(self, name: str) -> Any:
         if name in self.inputs:

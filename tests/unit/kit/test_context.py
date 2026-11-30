@@ -200,6 +200,34 @@ def test_numeric_change_updates_dependent_calculations() -> None:
     assert session.calculations.value("within_limit") is False
 
 
+def test_calculation_formulas_survive_a_restart(tmp_path) -> None:
+    """A session that recovers facts but not formulas has recovered half its state."""
+
+    path = str(tmp_path / "sessions.db")
+    config = WindowConfig(persist=True)
+    registry = SessionRegistry(path=path, config=config)
+    session = registry.create("s1")
+    session.define_calculation("exposure", "claim_amount - deductible")
+    session.append("The claim amount is A$18,500. The deductible is A$500.")
+
+    restarted = SessionRegistry(path=path, config=config).restore("s1")
+
+    assert restarted.calculations.value("exposure") == Money(18000)
+    assert restarted.calculations.definitions() == {"exposure": "claim_amount - deductible"}
+
+
+def test_a_formula_is_persisted_when_it_is_defined_not_only_on_append(tmp_path) -> None:
+    path = str(tmp_path / "sessions.db")
+    config = WindowConfig(persist=True)
+    session = SessionRegistry(path=path, config=config).create("s1")
+    session.append("The claim amount is A$18,500.")
+    session.define_calculation("exposure", "claim_amount - deductible")
+
+    restored = SessionRegistry(path=path, config=config).restore("s1")
+
+    assert restored.calculations.definitions()["exposure"] == "claim_amount - deductible"
+
+
 def test_conflicting_authoritative_sources_are_reported() -> None:
     session = Session(session_id="s1", store=_store())
     session.append("The claim amount is A$12,000.", source_id="form_a", authority=2)

@@ -32,6 +32,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | `jev.yaml` project contract | Implemented; refuses claims it cannot honour | `test_config.py` |
 | CLI: doctor, init, data, train, evaluate, export, serve, quickstart, status, knowledge | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
+| Streaming sessions (§19.3) | Implemented; all seven acceptance rows exercised | `tests/integration/test_streaming_acceptance.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
 | Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
 | Active learning (`jev data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
@@ -44,6 +45,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
 | Leaderboard, Pareto front (§10.1) | Implemented; no verified suite to fill it | `tests/unit/bench/test_leaderboard.py` |
 | Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
+| Quantized / ONNX exports | Not implemented; `jev export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
 
 ## What the numbers mean
