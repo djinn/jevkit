@@ -157,15 +157,45 @@ harder slice of traffic; a class shift alone can be a marketing campaign.
 The report holds counts, class shares and lengths, never the requests.
 `artifacts/drift.json` is the artefact and `jev status` shows its verdict.
 
-## Metrics
+## Metrics (SPECS.md §32)
 
-`/v1/metrics` is Prometheus text: request counters by endpoint template and status
-class, a duration sum/count/max, rejections, uptime and engine counters. There are
-no quantiles, because a summary cannot produce them and a fabricated p95 is worse
-than no p95.
+`/v1/metrics` is Prometheus text. Each `HELP` line says what the number is a
+measurement of, because the useful question at 3am is "is this the thing I
+think it is".
 
-Labels come from a fixed set. Nothing from the request becomes a label, so a
-client cannot create an unbounded series.
+| Signal | Series | Notes |
+|---|---|---|
+| Request volume | `jev_http_requests_total{endpoint,status}` | endpoint is the route template, status a class (`2xx`, `5xx`), never the raw path |
+| Error rate | `jev_http_errors_total{status}`, `jev_http_error_ratio` | the ratio is over the life of the process, not a window; there is no series before the first request |
+| Latency distribution | `jev_http_request_duration_seconds_{bucket,sum,count,max}` | fixed buckets; no quantiles are invented from a summary |
+| Abstention rate | `jev_abstentions_total`, `jev_abstention_ratio` | abstentions over decisions |
+| Class distribution | `jev_decisions_by_class_total{class}` | classes are the model's own labels; `<abstained>` keeps the shares summing to 1 |
+| Confidence drift | `jev_decision_confidence_mean`, `jev_decision_confidence_drift` | drift is the newest 32 decisions minus the 32 before; absent until both windows are full |
+| Knowledge lookup failures | `jev_knowledge_lookups_total`, `jev_knowledge_lookup_failures_total` | a raising lookup also fails the decision, and both facts are recorded |
+| Memory utilisation | `jev_process_resident_memory_bytes`, `jev_process_memory_total_bytes`, `jev_process_memory_utilization_ratio` | process RSS against host physical memory; not a cgroup limit, and the JSON snapshot says which source the number came from |
+| Training progress | `jev_training_progress_ratio`, `jev_training_complete`, `jev_training_progress_age_seconds` | read from the progress file `jev train` writes beside its checkpoints; absent when this process was not told where training runs |
+| Model-version distribution | `jev_model_version_total{version}` | version strings from the bundles that answered |
+
+Rules the endpoint keeps:
+
+* **A summary is not a distribution.** Latency is a sum, a count, a maximum and a
+  bounded histogram of measured requests. `quantile="..."` never appears, because
+  a fabricated p95 is worse than no p95.
+* **Labels come from a fixed or model-defined set.** Nothing from the request
+  becomes a label, so a client cannot create an unbounded series. Label values are
+  escaped.
+* **An unmeasured signal is absent, not zero.** A zero reads as "measured, nothing
+  found"; a missing line reads as "this deployment does not produce that signal".
+  Confidence drift before 64 decisions and training progress without a configured
+  directory are therefore missing rather than `0`.
+* **No request text.** Only counts, classes, lengths and latencies, per §32's
+  "customer content must not be logged by default".
+
+Training progress is written by `jev train` to `artifacts/checkpoints/progress.json`
+(`jev-training-progress/1`) on every epoch, with a final line when the run returns.
+`jev serve` points at `artifacts/checkpoints` when it exists; `--training-dir`
+overrides it. The `age_seconds` gauge is how an operator distinguishes a run that
+is still working from one that finished yesterday.
 
 ## Offline proof
 

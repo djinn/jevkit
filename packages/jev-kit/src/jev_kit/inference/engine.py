@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter, deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -39,20 +40,96 @@ class EngineError(RuntimeError):
     """Raised when the engine cannot serve a request."""
 
 
+CONFIDENCE_WINDOW = 32
+"""Decisions per half-window for the confidence-drift signal.
+
+Drift is a comparison, so it needs two windows: the most recent
+``CONFIDENCE_WINDOW`` confidences against the ``CONFIDENCE_WINDOW`` before them.
+Keeping two fixed windows and no more means the memory a serving process spends
+on this is a constant 64 floats, whatever the traffic.
+"""
+
+ABSTAINED_CLASS = "<abstained>"
+"""Bucket used in the class distribution when the model declined to answer."""
+
+
 @dataclass
 class EngineStats:
     decisions: int = 0
     abstentions: int = 0
     batch_requests: int = 0
     failures: int = 0
+    knowledge_lookups: int = 0
+    knowledge_failures: int = 0
+    classes: Counter[str] = field(default_factory=Counter)
+    versions: Counter[str] = field(default_factory=Counter)
+    confidence_sum: float = 0.0
+    _recent_confidence: deque[float] = field(
+        default_factory=lambda: deque(maxlen=2 * CONFIDENCE_WINDOW), repr=False
+    )
 
-    def to_dict(self) -> dict[str, int]:
+    def observe(self, response: DecisionResponse) -> None:
+        """Record one answered request. Called with the engine's lock held."""
+
+        self.decisions += 1
+        if response.abstained:
+            self.abstentions += 1
+        self.classes[response.decision or ABSTAINED_CLASS] += 1
+        self.versions[response.model_version] += 1
+        self.confidence_sum += response.confidence
+        self._recent_confidence.append(response.confidence)
+
+    def to_dict(self) -> dict[str, Any]:
         return {
             "decisions": self.decisions,
             "abstentions": self.abstentions,
             "batch_requests": self.batch_requests,
             "failures": self.failures,
+            "knowledge_lookups": self.knowledge_lookups,
+            "knowledge_failures": self.knowledge_failures,
+            "confidence": self.confidence_summary(),
+            "classes": dict(sorted(self.classes.items())),
+            "model_versions": dict(sorted(self.versions.items())),
         }
+
+    def confidence_summary(self) -> dict[str, Any]:
+        """Mean confidence, plus a two-window drift estimate when there is enough.
+
+        A drift number computed from a handful of decisions moves every time a
+        request arrives, and reporting one would invite exactly the reaction the
+        drift module (SPECS.md §33.1) refuses to invite. Below two full windows
+        the field is ``None`` and the reason is stated, rather than reported as
+        zero drift, which would read as "measured, nothing moved".
+        """
+
+        mean = self.confidence_sum / self.decisions if self.decisions else None
+        samples = list(self._recent_confidence)
+        payload: dict[str, Any] = {
+            "mean": None if mean is None else round(mean, 6),
+            "window": CONFIDENCE_WINDOW,
+            "samples": len(samples),
+            "mean_recent": None,
+            "mean_previous": None,
+            "drift": None,
+        }
+        if len(samples) < 2 * CONFIDENCE_WINDOW:
+            payload["note"] = (
+                f"confidence drift needs {2 * CONFIDENCE_WINDOW} decisions "
+                f"({CONFIDENCE_WINDOW} per window); {len(samples)} recorded"
+            )
+            return payload
+        recent = samples[CONFIDENCE_WINDOW:]
+        previous = samples[:CONFIDENCE_WINDOW]
+        recent_mean = sum(recent) / len(recent)
+        previous_mean = sum(previous) / len(previous)
+        payload.update(
+            {
+                "mean_recent": round(recent_mean, 6),
+                "mean_previous": round(previous_mean, 6),
+                "drift": round(recent_mean - previous_mean, 6),
+            }
+        )
+        return payload
 
 
 @dataclass
@@ -108,9 +185,7 @@ class DecisionEngine:
                 self.stats.failures += 1
             raise
         with self._lock:
-            self.stats.decisions += 1
-            if response.abstained:
-                self.stats.abstentions += 1
+            self.stats.observe(response)
         return response
 
     def decide_batch(self, requests: Sequence[DecisionRequest]) -> list[DecisionResponse]:
@@ -163,7 +238,19 @@ class DecisionEngine:
         knowledge_applied = False
 
         if self.knowledge is not None:
-            effect = self.knowledge.effect(request, scores, labels=labels)
+            try:
+                effect = self.knowledge.effect(request, scores, labels=labels)
+            except Exception:
+                # A lookup that raised is still a fact about the deployment: the
+                # decision fails here, but the operator needs to see *why* the
+                # failure rate moved, and "the knowledge index is unreachable" is
+                # a different diagnosis from "the encoder crashed".
+                with self._lock:
+                    self.stats.knowledge_lookups += 1
+                    self.stats.knowledge_failures += 1
+                raise
+            with self._lock:
+                self.stats.knowledge_lookups += 1
             if len(effect.score_delta) == len(scores):
                 scores = [score + delta for score, delta in zip(scores, effect.score_delta, strict=True)]
                 knowledge_applied = any(delta != 0.0 for delta in effect.score_delta)
@@ -269,4 +356,4 @@ def _dedupe(values: Iterable[str]) -> list[str]:
     return list(seen)
 
 
-__all__ = ["DecisionEngine", "EngineError", "EngineStats"]
+__all__ = ["ABSTAINED_CLASS", "CONFIDENCE_WINDOW", "DecisionEngine", "EngineError", "EngineStats"]

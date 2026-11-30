@@ -38,6 +38,7 @@ class ApiConfig:
     request_timeout_seconds: float = 30.0
     max_sessions: int = 1_000
     knowledge_directory: str | None = None
+    training_directory: str | None = None
     sessions_path: str = ":memory:"
     enabled_endpoints: tuple[str, ...] | None = None
 
@@ -105,4 +106,5 @@ class ApiConfig:
             "max_sessions": self.max_sessions,
             "sessions": "persistent" if self.sessions_path != ":memory:" else "in memory",
             "knowledge_directory": self.knowledge_directory,
+            "training_directory": self.training_directory,
         }

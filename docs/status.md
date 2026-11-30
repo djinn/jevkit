@@ -32,6 +32,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | `jev.yaml` project contract | Implemented; refuses claims it cannot honour | `test_config.py` |
 | CLI: doctor, init, data, train, evaluate, export, serve, quickstart, status, knowledge | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
+| Observability metrics (§32) | Implemented; ten signals, three of them conditional | `tests/unit/kit/test_metrics.py` |
 | Streaming sessions (§19.3) | Implemented; all seven acceptance rows exercised | `tests/integration/test_streaming_acceptance.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
 | Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
@@ -75,6 +76,12 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 4. Drift is measured against a window the operator exports; there is no decision
    log, because §32 forbids logging customer content by default. Monitoring a
    deployment therefore means exporting requests from whatever is in front of it.
-5. `make lint` prefers `ruff` and falls back to `scripts/check_style.py` (parse,
+5. `/v1/metrics` reports confidence drift over two fixed windows of 32 decisions
+   held in memory, not over a stored history: a restart forgets both. It is a
+   serving-time signal, not the §33.1 drift report, which compares exported windows
+   and is the one that recommends retraining. Training progress is read from the
+   file `jev train` writes, so a serving process that was never pointed at a
+   training directory reports nothing rather than 0%.
+6. `make lint` prefers `ruff` and falls back to `scripts/check_style.py` (parse,
    unused imports, bare except, stray print) when it is not installed. The fallback
    is not a formatter and does not replace ruff on a machine that can install it.

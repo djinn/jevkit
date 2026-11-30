@@ -523,6 +523,7 @@ class DecisionApi:
             status=200,
             text=self.metrics.render(
                 engine=self.engine,
+                training_directory=self.config.training_directory,
                 extra={
                     "sessions_active": float(len(self.sessions.list_sessions())),
                 },

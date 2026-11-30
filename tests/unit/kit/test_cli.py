@@ -389,6 +389,9 @@ def test_serve_check_loads_the_bundle_and_prints_the_contract(project, tmp_path,
     assert payload["config"]["auth"].startswith("disabled")
     assert "POST /v1/decide" in payload["routes"]
     assert any("not UltraBERT" in note for note in payload["model"]["limitations"])
+    # the trainer left progress beside its checkpoints, so the served process
+    # can report it without being told where training runs
+    assert payload["config"]["training_directory"].endswith("checkpoints")
 
 
 def test_serve_refuses_to_bind_a_network_interface_without_a_key(project, tmp_path, capsys):

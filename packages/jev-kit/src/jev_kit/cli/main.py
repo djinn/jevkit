@@ -175,6 +175,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="compiled knowledge directory to serve (default: ./knowledge when enabled)",
     )
     serve.add_argument(
+        "--training-dir",
+        default=None,
+        help="directory `jev train` writes progress to; reported by /v1/metrics "
+        "(default: artifacts/checkpoints when it exists)",
+    )
+    serve.add_argument(
         "--sessions-path",
         default=":memory:",
         help="SQLite file for session state; :memory: keeps state in the process",
@@ -897,11 +903,16 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         if os.path.isdir(candidate):
             knowledge_dir = candidate
 
+    training_dir = args.training_dir
+    if training_dir is None and os.path.isdir(paths.checkpoints_dir):
+        training_dir = paths.checkpoints_dir
+
     api_config = ApiConfig.from_env(
         host=args.host or (config.deployment.host if config else None),
         port=args.port if args.port is not None else (config.deployment.port if config else None),
         api_key=args.api_key,
         knowledge_directory=knowledge_dir,
+        training_directory=training_dir,
         sessions_path=args.sessions_path,
     )
     api = DecisionApi.from_bundle(directory, config=api_config)
