@@ -9,14 +9,13 @@ startup, an absent secret - rather than the presence of a setting.
 
 from __future__ import annotations
 
-import csv
 import json
 import os
 import socket
 
 import pytest
 
-from jev_contracts.netguard import LOCAL_HOSTS, NetworkAccessBlocked, OfflineGuard, offline_mode
+from jev_contracts.netguard import LOCAL_HOSTS, NetworkAccessBlocked, offline_mode
 from jev_kit.cli.main import main
 
 # -- network isolation -----------------------------------------------------

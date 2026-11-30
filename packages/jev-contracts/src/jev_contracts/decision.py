@@ -17,7 +17,6 @@ from .validation import (
     Issue,
     SchemaError,
     reject_unknown_keys,
-    require_int,
     require_str,
     require_str_sequence,
     raise_if_issues,

@@ -17,10 +17,7 @@ import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ..inference.engine import DecisionEngine
+from typing import Any
 
 __all__ = ["MetricsRegistry"]
 

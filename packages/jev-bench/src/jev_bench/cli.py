@@ -26,7 +26,7 @@ from jev_contracts.netguard import NetworkAccessBlocked, OfflineGuard
 from . import __version__
 from .adapters import BUILTIN_ADAPTERS, AdapterError, build_adapter
 from .datasets.io import DatasetFormatError, load_examples, read_jsonl
-from .datasets.registry import SuiteNotAvailable, all_suites, get_suite
+from .datasets.registry import all_suites, get_suite
 from .reports.writers import to_markdown, write_reports
 from .runners.runner import RunConfig, compare_adapters, run_benchmark
 

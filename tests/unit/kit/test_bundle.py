@@ -5,7 +5,6 @@ import os
 
 import pytest
 
-from jev_contracts.records import DecisionExample
 from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
 from jev_kit.calibration import Calibration
 from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
@@ -18,7 +17,6 @@ from jev_kit.export import (
     verify_bundle,
     write_bundle,
 )
-from jev_kit.training.dataset import encode_examples
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE")
 

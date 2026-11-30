@@ -29,7 +29,7 @@ from typing import Any, Sequence
 
 from jev_contracts.records import DecisionExample
 
-from ..config import CONFIG_TEMPLATE, ConfigError, ProjectConfig, load_config
+from ..config import CONFIG_TEMPLATE, ProjectConfig, load_config
 from ..export.bundle import verify_bundle
 from ..training.metrics import accuracy, macro_f1
 from .data_cmds import import_data, inspect_data, load_splits, split_data

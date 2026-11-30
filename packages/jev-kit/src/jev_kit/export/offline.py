@@ -24,7 +24,6 @@ decision here follows from that:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
@@ -33,7 +32,7 @@ import stat
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping
 
 from jev_contracts.manifest import sha256_file
 

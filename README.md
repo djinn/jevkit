@@ -31,7 +31,8 @@ packages/
 benchmarks/        task definitions per family; results live in reports
 tests/             unit, integration, security, regression, acceptance
 containers/        cpu image; cuda and rocm refuse until JEV-002
-scripts/           offline bundle builder, artifact verifier, acceptance runner
+scripts/           offline bundle builder, artifact verifier, container builder,
+                   acceptance runner, stdlib lint
 docs/              quickstart, hardware, training, deployment, benchmarking
 ```
 

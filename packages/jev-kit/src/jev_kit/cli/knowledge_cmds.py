@@ -42,7 +42,6 @@ from ..compiler import (
 )
 from ..compiler.extraction import (
     SourcedFact,
-    SourceDocument,
     SourceError,
     extract_sourced_facts,
     read_source_files,

@@ -19,7 +19,6 @@ from jev_kit.cli.paths import ProjectPaths
 from jev_kit.monitoring import (
     DEFAULT_THRESHOLDS,
     MINIMUM_SAMPLE,
-    Observation,
     Thresholds,
     compare_windows,
     jensen_shannon,

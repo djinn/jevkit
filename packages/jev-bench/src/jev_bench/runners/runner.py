@@ -18,7 +18,6 @@ Three decisions that make the numbers usable:
 
 from __future__ import annotations
 
-import math
 import os
 import platform
 import random
@@ -26,7 +25,7 @@ import statistics
 import sys
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any
 

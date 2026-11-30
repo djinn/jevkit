@@ -16,7 +16,6 @@ What is asserted here is the harness's honesty, not its scores:
 from __future__ import annotations
 
 import json
-import os
 
 import pytest
 

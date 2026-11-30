@@ -73,5 +73,6 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 4. Drift is measured against a window the operator exports; there is no decision
    log, because §32 forbids logging customer content by default. Monitoring a
    deployment therefore means exporting requests from whatever is in front of it.
-5. `make lint` requires `ruff`, which is not installed in the development
-   environment used to build this repository.
+5. `make lint` prefers `ruff` and falls back to `scripts/check_style.py` (parse,
+   unused imports, bare except, stray print) when it is not installed. The fallback
+   is not a formatter and does not replace ruff on a machine that can install it.

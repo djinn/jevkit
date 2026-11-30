@@ -9,7 +9,7 @@ help:
 	@echo "security        offline / isolation / secret-handling checks"
 	@echo "regression      frozen-expectation regression tests"
 	@echo "acceptance      the 60-minute release gate harness (long)"
-	@echo "lint            ruff + format check (dev extras)"
+	@echo "lint            ruff when installed, else the stdlib checks in scripts/"
 	@echo "doctor          hardware diagnostics"
 
 test:
@@ -30,9 +30,18 @@ regression:
 acceptance:
 	$(PY) -m pytest tests/acceptance -m acceptance
 
+# ruff is the intended linter and stays in the dev extras. It is not a runtime
+# dependency, so a machine that cannot install it (an air-gapped one, for instance)
+# falls back to the standard-library checks rather than to no lint at all.
 lint:
-	$(PY) -m ruff check packages tests scripts
-	$(PY) -m ruff format --check packages tests scripts
+	@if $(PY) -c "import ruff" >/dev/null 2>&1; then \
+		echo "ruff is installed; running ruff"; \
+		$(PY) -m ruff check packages tests scripts && \
+		$(PY) -m ruff format --check packages tests scripts; \
+	else \
+		echo "ruff is not installed; running the standard-library checks"; \
+		$(PY) scripts/check_style.py packages tests scripts; \
+	fi
 
 doctor:
 	$(PY) -m jev_kit.cli doctor

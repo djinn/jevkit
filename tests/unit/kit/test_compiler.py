@@ -10,7 +10,6 @@ from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
 from jev_kit.compiler import (
     CSRTable,
     CompiledKnowledgeProvider,
-    ContaminationError,
     GateConfig,
     GateRow,
     KnowledgeArtifact,

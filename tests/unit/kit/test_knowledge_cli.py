@@ -17,11 +17,10 @@ import csv
 import json
 import os
 
-import pytest
 
 from jev_kit.cli.main import main
 from jev_kit.cli.paths import ProjectPaths
-from jev_kit.compiler import KnowledgeArtifact, KnowledgeError
+from jev_kit.compiler import KnowledgeArtifact
 
 POLICY = (
     "The approval limit is A$15,000 for a standard claim.\n\n"

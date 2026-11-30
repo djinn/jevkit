@@ -21,7 +21,6 @@ import sys
 import pytest
 
 from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
 from jev_kit.export.offline import (
     BUNDLE_FORMAT,
     OfflineBundleError,

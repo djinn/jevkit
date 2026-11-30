@@ -34,7 +34,6 @@ from ..config import (
     ProjectConfig,
     find_config,
     load_config,
-    parse_yaml,
 )
 from ..api.app import ROUTES
 from ..api.config import ApiConfig, ApiConfigError
