@@ -450,3 +450,204 @@ def test_the_group_command_without_an_action_prints_its_help(capsys):
     assert main(["knowledge"]) == 2
     out = capsys.readouterr().out
     assert "compile" in out and "rollback" in out
+
+
+# -- gate fitting ----------------------------------------------------------
+def _ready(tmp_path) -> ProjectPaths:
+    """A project with a trained model and a compiled artifact whose table has rows."""
+
+    project = _project(tmp_path)
+    dataset = _labelled_csv(tmp_path / "claims.csv")
+    assert main(["-C", project.root, "data", "import", dataset]) == 0
+    assert main(["-C", project.root, "data", "split", "--licence-reviewed"]) == 0
+    assert main(["-C", project.root, "train"]) == 0
+    _compile(project, _sources(tmp_path / "policies"))
+    return project
+
+
+def test_fitting_a_gate_is_refused_without_an_explicit_decision(tmp_path, capsys):
+    """The gate is part of the experimental compiler, so it inherits the opt-in."""
+
+    project = _ready(tmp_path)
+
+    assert main(["-C", project.root, "knowledge", "gate"]) == 1
+    err = capsys.readouterr().err
+    assert "§17.2" in err
+    assert "knowledge.enabled: true" in err
+
+
+def test_the_gate_needs_a_compiled_artifact(tmp_path, capsys):
+    project = _project(tmp_path)
+    dataset = _labelled_csv(tmp_path / "claims.csv")
+    assert main(["-C", project.root, "data", "import", dataset]) == 0
+    assert main(["-C", project.root, "data", "split", "--licence-reviewed"]) == 0
+    assert main(["-C", project.root, "train"]) == 0
+
+    assert main(["-C", project.root, "knowledge", "gate", "--experimental"]) == 1
+    assert "no knowledge version is active" in capsys.readouterr().err
+
+
+def test_the_gate_needs_a_trained_model(tmp_path, capsys):
+    project = _project(tmp_path)
+    _compile(project, _sources(tmp_path / "policies"))
+
+    assert main(["-C", project.root, "knowledge", "gate", "--experimental"]) == 1
+    err = capsys.readouterr().err
+    assert "no model at" in err
+    assert "jev train" in err
+
+
+def test_fitting_the_gate_records_scales_against_the_artifact_version(tmp_path):
+    project = _ready(tmp_path)
+
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    assert report["version"] == 1
+    assert report["split"] == "validation"
+    assert report["n"] > 0
+    assert os.path.exists(report["gate_file"])
+    with open(report["gate_file"], encoding="utf-8") as handle:
+        stored = json.load(handle)
+    assert stored["format"] == "jev-knowledge-gate/1"
+    assert stored["artifact_version"] == 1
+    assert stored["split"] == "validation"
+    assert set(stored["scales"]) == set(report["scales"])
+
+
+def test_fitting_cannot_make_the_split_worse_than_the_model_alone(tmp_path):
+    """The search starts at all-zero scales and only accepts improvements."""
+
+    project = _ready(tmp_path)
+
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    assert report["macro_f1_after"] >= report["macro_f1_before"]
+    assert report["accuracy_after"] >= report["accuracy_before"]
+
+
+def test_the_fitted_gate_is_what_serving_loads(tmp_path):
+    from jev_kit.compiler import CompiledKnowledgeProvider, KnowledgeStore
+
+    project = _ready(tmp_path)
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    store = KnowledgeStore(project.knowledge_dir)
+    stored = store.gate()
+
+    assert stored.fitted is True
+    assert stored.gate.enabled is True
+    assert {
+        label: round(value, 6) for label, value in stored.gate.scales.items()
+    } == report["scales"]
+
+    provider = CompiledKnowledgeProvider(
+        artifact=store.active(), encoder=None, gate=stored.gate
+    )
+    assert provider.gate.scale_for("FRAUD") == stored.gate.scale_for("FRAUD")
+
+
+def test_serving_attaches_the_fitted_gate_not_just_the_artifact(tmp_path):
+    """The gate is only worth fitting if the server reads it back."""
+
+    from jev_kit.api.app import _knowledge_provider
+    from jev_kit.api.config import ApiConfig
+    from jev_kit.inference.engine import DecisionEngine
+
+    project = _ready(tmp_path)
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    engine = DecisionEngine.from_bundle(project.model_dir)
+    config = ApiConfig(
+        knowledge_directory=project.knowledge_dir, sessions_path=":memory:"
+    )
+    provider = _knowledge_provider(config, engine.encoder)
+
+    assert provider is not None
+    assert provider.gate.enabled is True
+    assert {
+        label: round(value, 6) for label, value in provider.gate.scales.items()
+    } == report["scales"]
+
+
+def test_a_gate_fitted_for_an_earlier_version_is_not_applied(tmp_path):
+    """Scales describe one table; carrying them to another would be a silent lie."""
+
+    from jev_kit.compiler import KnowledgeStore
+
+    project = _ready(tmp_path)
+    _json(project, "knowledge", "gate", "--experimental")
+
+    update = _update_file(
+        tmp_path, {"sources": ["policies/claims_policy.txt"], "note": "republished"}
+    )
+    assert main(["-C", project.root, "knowledge", "update", "--file", update, "--experimental"]) == 0
+
+    stored = KnowledgeStore(project.knowledge_dir).gate()
+    assert stored.fitted is False
+    assert "version 1" in stored.note and "version 2" in stored.note
+
+
+def test_a_corrupt_gate_is_reported_and_not_applied(tmp_path):
+    from jev_kit.compiler import KnowledgeStore
+
+    project = _ready(tmp_path)
+    _json(project, "knowledge", "gate", "--experimental")
+
+    store = KnowledgeStore(project.knowledge_dir)
+    with open(store.gate_path, "w", encoding="utf-8") as handle:
+        handle.write('{"format": "something-else"}')
+
+    stored = store.gate()
+    assert stored.fitted is False
+    assert "could not be read" in stored.note
+
+    status = _json(project, "knowledge", "status")
+    assert status["gate"]["fitted"] is False
+
+
+def test_status_reports_the_gate_and_its_scaled_labels(tmp_path):
+    project = _ready(tmp_path)
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    status = _json(project, "knowledge", "status")
+    assert status["gate"]["fitted"] is True
+    assert status["gate"]["artifact_version"] == 1
+    assert status["gate"]["labels_scaled"] == report["labels_scaled"]
+
+    text = _text(project, "knowledge", "status")
+    assert "gate: fitted for v1" in text
+
+
+def test_fitting_on_a_missing_split_names_the_fix(tmp_path, capsys):
+    project = _ready(tmp_path)
+
+    assert main(["-C", project.root, "knowledge", "gate", "--experimental", "--split", "hidden"]) == 1
+    assert "no hidden split" in capsys.readouterr().err
+
+
+def test_fitting_on_the_test_split_is_flagged_as_spending_the_number(tmp_path):
+    project = _ready(tmp_path)
+
+    report = _json(project, "knowledge", "gate", "--experimental", "--split", "test")
+
+    assert report["split"] == "test"
+    assert any("optimistic" in note for note in report["warnings"])
+
+
+def test_the_gate_report_repeats_that_the_compiler_is_experimental(tmp_path):
+    project = _ready(tmp_path)
+
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    assert any("§17.2" in note for note in report["warnings"])
+
+
+def test_the_gate_report_renders_the_before_and_after(tmp_path):
+    project = _ready(tmp_path)
+    report = _json(project, "knowledge", "gate", "--experimental")
+
+    text = _text(project, "knowledge", "gate", "--experimental")
+
+    assert "validation" in text
+    assert f"{report['macro_f1_before']:.4f}" in text
+    assert f"{report['macro_f1_after']:.4f}" in text

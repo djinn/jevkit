@@ -8,14 +8,16 @@ in SPECS.md §17.2 on the reference workload.
 from __future__ import annotations
 
 from .artifact import (
+    GATE_FORMAT,
     KNOWLEDGE_SCHEMA_VERSION,
     ContaminationError,
     KnowledgeArtifact,
     KnowledgeError,
     KnowledgeStore,
+    StoredGate,
     measure_update_latency_micros,
 )
-from .fusion.gate import GateConfig, GateReport, LearnedGate, fit_gate
+from .fusion.gate import GateConfig, GateReport, GateRow, LearnedGate, fit_gate, fit_gate_rows
 from .fusion.provider import CompiledKnowledgeProvider
 from .promotion import PromotionCriteria, PromotionReport, evaluate_promotion
 from .sparse_tables.csr import (
@@ -27,6 +29,7 @@ from .sparse_tables.csr import (
 )
 
 __all__ = [
+    "GATE_FORMAT",
     "KNOWLEDGE_SCHEMA_VERSION",
     "AssociationBuilder",
     "CSRTable",
@@ -34,6 +37,7 @@ __all__ = [
     "ContaminationError",
     "GateConfig",
     "GateReport",
+    "GateRow",
     "KnowledgeArtifact",
     "KnowledgeError",
     "KnowledgeStore",
@@ -41,9 +45,11 @@ __all__ = [
     "PromotionCriteria",
     "PromotionReport",
     "SparseTableError",
+    "StoredGate",
     "build_class_associations",
     "evaluate_promotion",
     "fit_gate",
+    "fit_gate_rows",
     "measure_update_latency_micros",
     "merge_tables",
 ]

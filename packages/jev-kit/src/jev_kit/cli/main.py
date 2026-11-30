@@ -244,6 +244,18 @@ def build_parser() -> argparse.ArgumentParser:
     k_update.add_argument("--json", action="store_true")
     k_update.set_defaults(handler=_cmd_knowledge_update)
 
+    k_gate = knowledge_sub.add_parser(
+        "gate", help="fit the gate that lets compiled knowledge move a score"
+    )
+    k_gate.add_argument(
+        "--split", default="validation", help="held-out split to fit on (default: validation)"
+    )
+    k_gate.add_argument("--max-scale", type=float, default=2.0, help="largest scale to consider")
+    k_gate.add_argument("--grid-steps", type=int, default=21, help="grid resolution per label")
+    k_gate.add_argument("--experimental", action="store_true")
+    k_gate.add_argument("--json", action="store_true")
+    k_gate.set_defaults(handler=_cmd_knowledge_gate)
+
     k_rollback = knowledge_sub.add_parser("rollback", help="activate an earlier published version")
     k_rollback.add_argument("--version", type=int, default=None, help="default: the version before")
     k_rollback.add_argument("--json", action="store_true")
@@ -717,6 +729,29 @@ def _cmd_knowledge_update(args: argparse.Namespace) -> int:
     except KnowledgeCommandError as exc:
         raise CliError(str(exc)) from exc
     print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_update(report))
+    return 0
+
+
+def _cmd_knowledge_gate(args: argparse.Namespace) -> int:
+    from .knowledge_cmds import (
+        KnowledgeCommandError,
+        fit_knowledge_gate,
+        render_gate,
+    )
+
+    config = _config(args, required=False)
+    try:
+        report = fit_knowledge_gate(
+            _paths(args),
+            config,
+            split=args.split,
+            max_scale=args.max_scale,
+            grid_steps=args.grid_steps,
+            allow_experimental=args.experimental,
+        )
+    except KnowledgeCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_gate(report))
     return 0
 
 

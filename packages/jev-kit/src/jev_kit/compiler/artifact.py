@@ -44,6 +44,7 @@ from .extraction.sources import (
 )
 
 KNOWLEDGE_SCHEMA_VERSION = 1
+GATE_FORMAT = "jev-knowledge-gate/1"
 MANIFEST = "manifest.json"
 TABLE = "table.json"
 FACTS = "facts.json"
@@ -271,6 +272,21 @@ class KnowledgeArtifact:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class StoredGate:
+    """The gate on disk and whether it may be applied to the active artifact.
+
+    A gate is a set of per-label scales over *one* association table. Its numbers
+    mean nothing against a different table, so a gate fitted for v2 is not applied
+    when v1 is active - it is reported as unfitted, with the reason.
+    """
+
+    gate: Any
+    fitted: bool
+    artifact_version: int | None
+    note: str
+
+
 @dataclass
 class KnowledgeStore:
     """Versioned artifacts on disk with transactional activation and rollback."""
@@ -332,6 +348,104 @@ class KnowledgeStore:
     def _set_active(self, version: int) -> None:
         os.makedirs(self.root, exist_ok=True)
         _write_json(os.path.join(self.root, "active.json"), {"version": int(version)})
+
+    # -- learned gate ----------------------------------------------------
+    @property
+    def gate_path(self) -> str:
+        return os.path.join(self.root, "gate.json")
+
+    def save_gate(
+        self,
+        gate: Any,
+        *,
+        artifact_version: int,
+        split: str,
+        report: Mapping[str, Any] | None = None,
+    ) -> str:
+        """Persist fitted scales next to the versions, not inside one.
+
+        Versions are immutable: a published artifact is the evidence a decision
+        cited, and rewriting it to add a gate would change what v3 meant after v3
+        answered questions. The gate therefore sits beside them and records the
+        version it was fitted against.
+        """
+
+        payload = {
+            "format": GATE_FORMAT,
+            "artifact_version": int(artifact_version),
+            "split": split,
+            "max_scale": gate.config.max_scale,
+            "grid_steps": gate.config.grid_steps,
+            "scales": {
+                label: round(float(value), 6) for label, value in sorted(gate.scales.items())
+            },
+            "report": dict(report or {}),
+        }
+        os.makedirs(self.root, exist_ok=True)
+        _write_json(self.gate_path, payload)
+        return self.gate_path
+
+    def gate(self) -> StoredGate:
+        """Read the gate, and decide whether it applies to the active version."""
+
+        from .fusion.gate import GateConfig, LearnedGate  # circular at import time
+
+        unfitted = LearnedGate()
+        if not os.path.exists(self.gate_path):
+            return StoredGate(
+                unfitted,
+                False,
+                None,
+                "no gate has been fitted, so compiled knowledge is cited as evidence but "
+                "changes no decision score",
+            )
+        try:
+            payload = _read_json(self.gate_path)
+            if payload.get("format") != GATE_FORMAT:
+                raise KnowledgeError(
+                    f"{self.gate_path!r} is not a {GATE_FORMAT} file; run 'jev knowledge gate' again"
+                )
+            scales = {
+                str(label): float(value)
+                for label, value in dict(payload.get("scales") or {}).items()
+            }
+            artifact_version = int(payload.get("artifact_version", 0))
+            config = GateConfig(
+                enabled=True,
+                max_scale=float(payload.get("max_scale", 2.0)),
+                grid_steps=max(2, int(payload.get("grid_steps", 21))),
+            )
+            gate = LearnedGate(config=config, scales=scales)
+        except (OSError, ValueError, KnowledgeError) as exc:
+            return StoredGate(
+                unfitted,
+                False,
+                None,
+                f"the gate at {self.gate_path} could not be read ({exc}); serving without it",
+            )
+
+        active = self.active_version()
+        if active is None:
+            return StoredGate(
+                unfitted,
+                False,
+                artifact_version,
+                "a gate is fitted but no knowledge version is active, so it is not applied",
+            )
+        if artifact_version != active:
+            return StoredGate(
+                unfitted,
+                False,
+                artifact_version,
+                f"the gate was fitted for version {artifact_version} and version {active} is "
+                "active; scales are per table, so it is not applied until it is refitted",
+            )
+        return StoredGate(
+            gate,
+            True,
+            artifact_version,
+            f"gate fitted on the {payload.get('split', 'validation')} split for version {active}",
+        )
 
 
 def measure_update_latency_micros(action: Any, repeats: int = 5) -> float:

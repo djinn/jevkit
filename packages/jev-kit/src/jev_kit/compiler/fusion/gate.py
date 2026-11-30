@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Sequence
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +54,27 @@ class GateReport:
             "macro_f1_after": round(self.macro_f1_after, 6),
             "n": self.n,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class GateRow:
+    """One training example as the gate sees it: candidates, scores, truth.
+
+    The candidate list travels with the row because requests supply their own
+    candidates (SPECS.md §12.2); a row scored against somebody else's label set
+    would be evidence about a different question.
+    """
+
+    labels: tuple[str, ...]
+    neural: tuple[float, ...]
+    knowledge: tuple[float, ...]
+    truth: str
+
+    def __post_init__(self) -> None:
+        if not (len(self.labels) == len(self.neural) == len(self.knowledge)):
+            raise ValueError("labels, neural scores and knowledge scores must be aligned")
+        if not self.labels:
+            raise ValueError("a gate row needs at least one candidate")
 
 
 @dataclass
@@ -102,20 +123,45 @@ def fit_gate(
     *,
     config: GateConfig | None = None,
 ) -> tuple[LearnedGate, GateReport]:
-    """Fit one scale per label by grid search, jointly scored as macro-F1."""
+    """Fit one scale per label by grid search, jointly scored as macro-F1.
 
-    config = config or GateConfig(enabled=True)
+    Every row is interpreted against the same candidate list, which is the shape a
+    closed-label dataset has. A dataset whose requests carry their own candidate
+    sets should use :func:`fit_gate_rows` instead; squeezing it into this form
+    would score candidates the request never offered.
+    """
+
     if not (len(neural_scores) == len(knowledge_scores) == len(truths)):
         raise ValueError("neural scores, knowledge scores and truths must be aligned")
     if not truths:
         raise ValueError("gate fitting needs at least one example")
+    shared = tuple(labels)
+    rows = [
+        GateRow(labels=shared, neural=tuple(neural), knowledge=tuple(knowledge), truth=truth)
+        for neural, knowledge, truth in zip(neural_scores, knowledge_scores, truths, strict=True)
+    ]
+    return fit_gate_rows(rows, config=config)
 
-    candidate_labels = sorted(set(labels) | set(truths))
+
+def fit_gate_rows(
+    rows: Sequence[GateRow],
+    *,
+    config: GateConfig | None = None,
+) -> tuple[LearnedGate, GateReport]:
+    """Fit per-label scales over requests that each bring their own candidates."""
+
+    config = config or GateConfig(enabled=True)
+    if not rows:
+        raise ValueError("gate fitting needs at least one example")
+
+    candidate_labels = sorted(
+        {label for row in rows for label in row.labels} | {row.truth for row in rows}
+    )
     steps = config.grid_steps
     grid = [config.max_scale * index / (steps - 1) for index in range(steps)]
 
     scales = {label: 0.0 for label in candidate_labels}
-    best = _score(candidate_labels, neural_scores, knowledge_scores, truths, scales)
+    best = _score(rows, scales)
 
     # coordinate ascent: one label at a time, a few passes, because labels interact
     # only through the argmax
@@ -128,7 +174,7 @@ def fit_gate(
                     continue
                 trial = dict(scales)
                 trial[label] = value
-                score = _score(candidate_labels, neural_scores, knowledge_scores, truths, trial)
+                score = _score(rows, trial)
                 if _objective(score) > _objective(best):
                     best = score
                     current = value
@@ -137,23 +183,23 @@ def fit_gate(
         if not improved:
             break
 
-    best_final = best
-    gate = LearnedGate(config=GateConfig(enabled=True, max_scale=config.max_scale, grid_steps=config.grid_steps), scales=scales)
-    baseline = _score(
-        candidate_labels,
-        neural_scores,
-        knowledge_scores,
-        truths,
-        {label: 0.0 for label in candidate_labels},
+    gate = LearnedGate(
+        config=GateConfig(enabled=True, max_scale=config.max_scale, grid_steps=config.grid_steps),
+        scales=scales,
     )
+    # Fitting starts from an all-zero gate and only accepts strict improvements, so
+    # the fitted gate can never score worse than the model alone on this data. If
+    # the report ever showed a drop, the search would be broken rather than the
+    # knowledge being unhelpful.
+    baseline = _score(rows, {label: 0.0 for label in candidate_labels})
     report = GateReport(
         fitted=True,
         scales=scales,
         accuracy_before=baseline["accuracy"],
-        accuracy_after=best_final["accuracy"],
+        accuracy_after=best["accuracy"],
         macro_f1_before=baseline["macro_f1"],
-        macro_f1_after=best_final["macro_f1"],
-        n=len(truths),
+        macro_f1_after=best["macro_f1"],
+        n=len(rows),
     )
     return gate, report
 
@@ -165,23 +211,16 @@ def _objective(score: dict[str, float]) -> tuple[float, float]:
     return (score["macro_f1"], score["accuracy"])
 
 
-def _score(
-    candidate_labels: list[str],
-    neural_scores: list[list[float]],
-    knowledge_scores: list[list[float]],
-    truths: list[str],
-    scales: dict[str, float],
-) -> dict[str, float]:
+def _score(rows: Sequence[GateRow], scales: dict[str, float]) -> dict[str, float]:
     predictions: list[str] = []
-    for neural, knowledge in zip(neural_scores, knowledge_scores, strict=True):
+    for row in rows:
         combined = [
-            neural_score + (scales.get(label, 0.0) * math.tanh(knowledge_score))
-            for label, neural_score, knowledge_score in zip(
-                candidate_labels, neural, knowledge, strict=True
-            )
+            neural + (scales.get(label, 0.0) * math.tanh(knowledge))
+            for label, neural, knowledge in zip(row.labels, row.neural, row.knowledge, strict=True)
         ]
         winner = max(range(len(combined)), key=lambda index: (combined[index], -index))
-        predictions.append(candidate_labels[winner])
+        predictions.append(row.labels[winner])
+    truths = [row.truth for row in rows]
     return {"accuracy": _accuracy(truths, predictions), "macro_f1": _macro_f1(truths, predictions)}
 
 
@@ -206,4 +245,11 @@ def _macro_f1(truths: list[str], predictions: list[str]) -> float:
     return sum(scores) / len(scores)
 
 
-__all__ = ["GateConfig", "GateReport", "LearnedGate", "fit_gate"]
+__all__ = [
+    "GateConfig",
+    "GateReport",
+    "GateRow",
+    "LearnedGate",
+    "fit_gate",
+    "fit_gate_rows",
+]

@@ -103,6 +103,12 @@ fact with its source, which is the review an insurer needs before activating v2.
 
 Rollback activates an earlier published version without deleting anything:
 versions are immutable, so "roll back" means "point serving at v1", not "undo".
+
 The learned gate starts at zero scale, so a compiled artifact is cited as evidence
-but changes no decision score until a gate is fitted. Every command's report says
-so rather than leaving the operator to discover it.
+but changes no decision score until `jev knowledge gate` fits per-label scales on
+a held-out split. The search starts at all-zero and only accepts improvements, so
+the fitted gate cannot score worse than the model alone on that split; every scale
+staying at zero is a finding about the table, and the report says so. Scales live
+beside the versions rather than inside one, and record which version they belong
+to - a gate fitted for v1 is not applied when v2 is active. Every command's report
+repeats what state the gate is in rather than leaving the operator to discover it.

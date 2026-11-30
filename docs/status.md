@@ -33,11 +33,12 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | CLI: doctor, init, data, train, evaluate, export, serve, quickstart, status, knowledge | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
+| Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
 | Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |
 | Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |
-| Python SDK (`from jev import DecisionEngine`) | Not implemented | - |
+| Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
 | Leaderboard, Pareto front (§10.1) | Not implemented | - |
 | Containers (§28) | Not built | - |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
@@ -61,8 +62,9 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
    500/200/500) has not been run.
 2. No pretrained baseline, therefore no "beats baseline" claim against anything
    but the majority-class floor.
-3. Compiled knowledge cannot change a decision score until a gate is fitted; the
-   gate fitting command is not exposed yet.
-4. The Python SDK shape from §23 is documented but not implemented.
-5. `make lint` requires `ruff`, which is not installed in the development
+3. A fitted gate has only ever been fitted on synthetic, separable data, where the
+   model is already right and every scale stays at zero. Whether compiled
+   knowledge can move a score on a real workload is unmeasured, which is the
+   §17.2 promotion question rather than a missing feature.
+4. `make lint` requires `ruff`, which is not installed in the development
    environment used to build this repository.

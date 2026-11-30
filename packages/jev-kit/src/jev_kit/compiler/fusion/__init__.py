@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from .gate import GateConfig, GateReport, LearnedGate, fit_gate
+from .gate import GateConfig, GateReport, GateRow, LearnedGate, fit_gate, fit_gate_rows
 from .provider import CompiledKnowledgeProvider
 
 __all__ = [
     "CompiledKnowledgeProvider",
     "GateConfig",
     "GateReport",
+    "GateRow",
     "LearnedGate",
     "fit_gate",
+    "fit_gate_rows",
 ]

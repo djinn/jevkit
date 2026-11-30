@@ -625,5 +625,8 @@ def _knowledge_provider(config: ApiConfig, encoder: Any) -> Any:
 
     # The gate defaults to zero scale: compiled knowledge supplies cited evidence
     # and a version, and changes no score until a gate is fitted on validation
-    # data. Attaching it is not the same as trusting it.
-    return CompiledKnowledgeProvider(artifact=store.active(), encoder=encoder)
+    # data. Attaching it is not the same as trusting it. A gate fitted for a
+    # different artifact version comes back unfitted, because per-label scales
+    # describe one table and mean nothing against another.
+    stored = store.gate()
+    return CompiledKnowledgeProvider(artifact=store.active(), encoder=encoder, gate=stored.gate)

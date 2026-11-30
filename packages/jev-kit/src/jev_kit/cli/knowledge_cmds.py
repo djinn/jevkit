@@ -33,6 +33,7 @@ from jev_contracts.validation import SchemaError
 
 from ..backbone import ReferenceEncoder
 from ..compiler import (
+    CompiledKnowledgeProvider,
     KnowledgeArtifact,
     KnowledgeError,
     KnowledgeStore,
@@ -48,15 +49,17 @@ from ..compiler.extraction import (
 )
 from ..config import ProjectConfig
 from ..export.bundle import MODEL_MANIFEST, build_encoder
-from .paths import ProjectPaths
+from .paths import SPLIT_NAMES, ProjectPaths
 
 __all__ = [
     "KnowledgeCommandError",
     "compile_knowledge",
     "diff_versions",
+    "fit_knowledge_gate",
     "knowledge_status",
     "render_compile",
     "render_diff",
+    "render_gate",
     "render_status",
     "rollback_knowledge",
     "update_knowledge",
@@ -335,10 +338,25 @@ def knowledge_status(paths: ProjectPaths) -> dict[str, Any]:
         notes.append("no knowledge has been compiled in this project")
     elif active is None:
         notes.append("no version is active; compile or 'jev knowledge rollback' activates one")
+
+    stored = store.gate()
+    gate = {
+        "fitted": stored.fitted,
+        "artifact_version": stored.artifact_version,
+        "applied": stored.fitted,
+        "labels_scaled": sorted(
+            label for label, value in stored.gate.scales.items() if value != 0.0
+        ),
+        "path": store.gate_path if os.path.exists(store.gate_path) else None,
+        "note": stored.note,
+    }
+    if versions and not stored.fitted:
+        notes.append(stored.note)
     return {
         "directory": paths.knowledge_dir,
         "active": active,
         "versions": entries,
+        "gate": gate,
         "problems": problems,
         "warnings": notes,
     }
@@ -588,6 +606,137 @@ def rollback_knowledge(paths: ProjectPaths, *, version: int | None = None) -> di
     }
 
 
+# -- gate fitting ----------------------------------------------------------
+def fit_knowledge_gate(
+    paths: ProjectPaths,
+    config: ProjectConfig | None,
+    *,
+    split: str = "validation",
+    max_scale: float = 2.0,
+    grid_steps: int = 21,
+    allow_experimental: bool = False,
+) -> dict[str, Any]:
+    """Fit per-label gate scales so compiled knowledge can move a score.
+
+    Until this runs, an artifact is evidence-only: the gate sits at zero scale and
+    the decision is the model's. Fitting is a supervised step, so it happens on a
+    held-out split - validation by default. Fitting on train would learn how much
+    to trust a table against the very examples that trained the head, and fitting
+    on test would spend the number the customer is going to be shown.
+    """
+
+    from ..compiler import GateConfig, GateRow, fit_gate_rows
+    from ..inference.engine import DecisionEngine
+    from ..training.dataset import encode_request
+    from .train_cmds import _known_labels
+
+    _require_experimental(config, allow_experimental)
+    if split not in SPLIT_NAMES:
+        raise KnowledgeCommandError(
+            f"no {split} split: choosing from {', '.join(SPLIT_NAMES)} "
+            "(the gate is fitted on held-out data)"
+        )
+    store = KnowledgeStore(paths.knowledge_dir)
+    active_version = store.active_version()
+    if active_version is None:
+        raise KnowledgeCommandError(
+            "no knowledge version is active; run 'jev knowledge compile' before fitting a gate"
+        )
+    if not os.path.isdir(paths.model_dir):
+        raise KnowledgeCommandError(
+            f"no model at {paths.model_dir}; the gate is fitted against the trained head, so "
+            "run 'jev train' first"
+        )
+
+    from .data_cmds import require_bench  # noqa: PLC0415 - optional dependency
+
+    io, _, _ = require_bench()
+    example_path = paths.split(split)
+    if not os.path.exists(example_path):
+        raise KnowledgeCommandError(
+            f"no {split} split at {example_path}; run 'jev data split' first"
+        )
+
+    engine = DecisionEngine.from_bundle(paths.model_dir)
+    artifact = store.active()
+    provider = CompiledKnowledgeProvider(artifact=artifact, encoder=engine.encoder)
+    known = _known_labels(paths.model_dir)
+
+    rows: list[Any] = []
+    skipped: list[str] = []
+    for example in io.read_jsonl(example_path):
+        candidates = tuple(example.choices) if example.choices else known
+        if len(candidates) < 2:
+            skipped.append("no candidate decisions")
+            continue
+        if len(example.labels) != 1:
+            skipped.append("not a single-label example")
+            continue
+        request = example.as_request(choices=candidates)
+        labels, features = encode_request(
+            request.text, candidates, engine.encoder, engine.head.feature_space
+        )
+        neural = engine.head.scores(features)
+        knowledge = provider.knowledge_scores(request.text, list(labels))
+        rows.append(
+            GateRow(
+                labels=labels,
+                neural=tuple(neural),
+                knowledge=tuple(knowledge.get(label, 0.0) for label in labels),
+                truth=example.labels[0],
+            )
+        )
+
+    if not rows:
+        raise KnowledgeCommandError(
+            f"no {split} example could be scored; the gate needs single-label examples and at "
+            "least two candidate decisions per example"
+        )
+
+    gate, report = fit_gate_rows(
+        rows,
+        config=GateConfig(enabled=True, max_scale=max_scale, grid_steps=grid_steps),
+    )
+    gate_file = store.save_gate(
+        gate, artifact_version=active_version, split=split, report=report.to_dict()
+    )
+
+    warnings: list[str] = [EXPERIMENTAL_NOTE]
+    moved = {label: value for label, value in report.scales.items() if value != 0.0}
+    if not moved:
+        warnings.append(
+            "the search found no label whose score improved by admitting compiled knowledge, so "
+            "every scale stayed at zero; this is a finding about the table, not a failed run"
+        )
+    if split == "test":
+        warnings.append(
+            "the gate was fitted on the test split, so this report's after-numbers are optimistic "
+            "and the split can no longer measure the deployment"
+        )
+    warnings.append(
+        "one split, one seed: these scales are fitted to this data, and a different validation "
+        "sample may move them"
+    )
+
+    payload = report.to_dict()
+    return {
+        "version": active_version,
+        "split": split,
+        "n": report.n,
+        "skipped_examples": len(skipped),
+        "gate_file": gate_file,
+        "scales": payload["scales"],
+        "labels_scaled": sorted(moved),
+        "accuracy_before": payload["accuracy_before"],
+        "accuracy_after": payload["accuracy_after"],
+        "macro_f1_before": payload["macro_f1_before"],
+        "macro_f1_after": payload["macro_f1_after"],
+        "max_scale": max_scale,
+        "grid_steps": grid_steps,
+        "warnings": warnings,
+    }
+
+
 # -- text renderers --------------------------------------------------------
 def render_compile(report: dict[str, Any]) -> str:
     lines = [
@@ -612,6 +761,26 @@ def render_compile(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_gate(report: dict[str, Any]) -> str:
+    lines = [
+        f"Fitted the knowledge gate for version {report['version']} on the {report['split']} "
+        f"split ({report['n']} examples)",
+        f"  macro-F1: {report['macro_f1_before']:.4f} -> {report['macro_f1_after']:.4f}   "
+        f"accuracy: {report['accuracy_before']:.4f} -> {report['accuracy_after']:.4f}",
+    ]
+    if report["labels_scaled"]:
+        for label in report["labels_scaled"]:
+            lines.append(f"  {label}: scale {report['scales'][label]:.3f}")
+    else:
+        lines.append("  every scale stayed at zero: compiled knowledge did not improve this split")
+    lines.append(f"  gate file: {report['gate_file']}")
+    if report["skipped_examples"]:
+        lines.append(f"  skipped: {report['skipped_examples']} examples without a usable label")
+    lines.append("")
+    lines.extend(f"  - {note}" for note in report["warnings"])
+    return "\n".join(lines)
+
+
 def render_status(report: dict[str, Any]) -> str:
     lines = [f"Knowledge: {report['directory']}"]
     if not report["versions"]:
@@ -626,6 +795,13 @@ def render_status(report: dict[str, Any]) -> str:
         )
     if report["active"] is not None:
         lines.append(f"  active: v{report['active']}")
+    gate = report.get("gate") or {}
+    if gate:
+        if gate.get("fitted"):
+            scaled = ", ".join(gate.get("labels_scaled") or []) or "no non-zero scales"
+            lines.append(f"  gate: fitted for v{gate['artifact_version']} ({scaled})")
+        else:
+            lines.append(f"  gate: not applied - {gate.get('note')}")
     if report["problems"]:
         lines.append("")
         lines.append("Problems")

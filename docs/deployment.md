@@ -97,7 +97,23 @@ jev serve --model ./dist --knowledge-dir ./knowledge
 ```
 
 The learned gate starts at zero scale, so compiled knowledge is cited as evidence
-but changes no decision score until a gate is fitted. `GET /v1/models` says so in
+but changes no decision score until a gate is fitted:
+
+```console
+$ jev knowledge gate --experimental
+Fitted the knowledge gate for version 1 on the validation split (200 examples)
+  macro-F1: 0.8104 -> 0.8602   accuracy: 0.8300 -> 0.8750
+  ESCALATE: scale 0.600
+  gate file: ./knowledge/gate.json
+```
+
+Fitting is supervised, so it uses a held-out split - validation by default. The
+search starts at all-zero and only accepts improvements, which means a fitted
+gate cannot score worse than the model alone on the split it was fitted on; a
+report showing every scale at zero is a statement about the table, not a failed
+command. Scales are stored beside the versions and record the version they belong
+to: per-label scales describe one association table, so a gate fitted for v1 is
+not applied when v2 is active. `GET /v1/models` reports the gate state in
 `limitations`.
 
 ## Metrics

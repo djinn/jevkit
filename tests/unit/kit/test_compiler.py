@@ -12,6 +12,7 @@ from jev_kit.compiler import (
     CompiledKnowledgeProvider,
     ContaminationError,
     GateConfig,
+    GateRow,
     KnowledgeArtifact,
     KnowledgeError,
     KnowledgeStore,
@@ -20,6 +21,7 @@ from jev_kit.compiler import (
     build_class_associations,
     evaluate_promotion,
     fit_gate,
+    fit_gate_rows,
 )
 from jev_contracts.records import DecisionExample
 
@@ -259,6 +261,28 @@ def test_fit_gate_leaves_useless_knowledge_alone() -> None:
     gate, report = fit_gate(labels, neural, knowledge, truths)
     assert all(value == 0.0 for value in gate.scales.values())
     assert report.accuracy_after == report.accuracy_before == 1.0
+
+
+def test_fit_gate_rows_respects_each_request_s_own_candidates() -> None:
+    """A request supplies its own candidates (§12.2); the gate must not score a
+    label that request never offered, which a shared candidate list would do."""
+
+    rows = [
+        GateRow(labels=("A", "B"), neural=(0.6, 0.4), knowledge=(0.0, 3.0), truth="B"),
+        # This request never offered B, so a shared list would have let it be
+        # predicted as B and quietly changed the fitted scale.
+        GateRow(labels=("A", "C"), neural=(0.7, 0.3), knowledge=(0.0, 0.0), truth="A"),
+    ]
+    gate, report = fit_gate_rows(rows)
+
+    assert gate.scale_for("B") > 0
+    assert report.accuracy_after >= report.accuracy_before
+    assert report.n == 2
+
+
+def test_fit_gate_rows_refuses_misaligned_evidence() -> None:
+    with pytest.raises(ValueError, match="aligned"):
+        GateRow(labels=("A", "B"), neural=(0.1,), knowledge=(0.0, 0.0), truth="A")
 
 
 def test_provider_cites_facts_and_respects_the_gate(tmp_path) -> None:
