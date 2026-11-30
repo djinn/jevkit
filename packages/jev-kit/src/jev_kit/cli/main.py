@@ -105,6 +105,16 @@ def build_parser() -> argparse.ArgumentParser:
     data_inspect.add_argument("--json", action="store_true")
     data_inspect.set_defaults(handler=_cmd_data_inspect)
 
+    data_review = data_sub.add_parser(
+        "review", help="rank a pool of unlabelled requests for labelling (SPECS.md §14.5)"
+    )
+    data_review.add_argument("--pool", required=True, help="JSONL of requests with no labels")
+    data_review.add_argument("--count", type=int, default=50, help="how many examples to return")
+    data_review.add_argument("--out", default=None, help="CSV destination (default: artifacts/labelling_queue.csv)")
+    data_review.add_argument("--no-write", action="store_true", help="print without writing the CSV")
+    data_review.add_argument("--json", action="store_true")
+    data_review.set_defaults(handler=_cmd_data_review)
+
     data_split = data_sub.add_parser("split", help="split into train/validation/test")
     data_split.add_argument("--seed", type=int, default=None)
     data_split.add_argument("--group-key", default=None, help="metadata field that defines a group")
@@ -632,6 +642,49 @@ def _cmd_monitor_drift(args: argparse.Namespace) -> int:
     except DriftCommandError as exc:
         raise CliError(str(exc)) from exc
     print(json.dumps(payload, indent=2, sort_keys=True) if args.json else render_drift(payload))
+    return 0
+
+
+def _cmd_data_review(args: argparse.Namespace) -> int:
+    from .data_cmds import ReviewCommandError, recommend_labels
+
+    pool = args.pool if os.path.isabs(args.pool) else os.path.join(_paths(args).root, args.pool)
+    out = None
+    if args.out:
+        out = args.out if os.path.isabs(args.out) else os.path.join(_paths(args).root, args.out)
+    try:
+        payload = recommend_labels(
+            _paths(args), pool=pool, count=args.count, out=out, write=not args.no_write
+        )
+    except ReviewCommandError as exc:
+        raise CliError(str(exc)) from exc
+
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+
+    print(
+        f"Labelling queue: {payload['requested']} of {payload['scored']} scored requests "
+        f"(pool {payload['pool_size']}, skipped {payload['skipped_examples']})"
+    )
+    print("")
+    print("| # | Predicted | Confidence | Score | Why | Question |")
+    print("| - | --------- | ---------- | ----- | --- | -------- |")
+    for row in payload["candidates"]:
+        question = row["question"].replace("|", "\\|")
+        if len(question) > 60:
+            question = question[:57] + "..."
+        print(
+            f"| {row['rank']} | {row['predicted'] or '(abstained)'} | {row['confidence']:.3f} | "
+            f"{row['score']:.3f} | {', '.join(row['reasons'])} | {question} |"
+        )
+    if payload["notes"]:
+        print("")
+        for note in payload["notes"]:
+            print(f"  - {note}")
+    if payload["queue_path"]:
+        print("")
+        print(f"Queue written to {payload['queue_path']}")
     return 0
 
 

@@ -15,6 +15,7 @@ are counted and reported.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 from datetime import datetime, timezone
@@ -24,7 +25,15 @@ from jev_contracts.manifest import sha256_file
 
 from .paths import SPLIT_NAMES, ProjectPaths
 
-__all__ = ["import_data", "inspect_data", "split_data", "require_bench", "load_splits"]
+__all__ = [
+    "ReviewCommandError",
+    "import_data",
+    "inspect_data",
+    "load_splits",
+    "recommend_labels",
+    "require_bench",
+    "split_data",
+]
 
 BENCH_HINT = (
     "jev data commands use the JEV Bench dataset tooling, which is a separate distribution. "
@@ -225,3 +234,139 @@ def split_data(
         "licence_reviewed": licence_reviewed,
         "knowledge_eligible": list(dataset_manifest.knowledge_split_names()),
     }
+
+
+# -- what to label next ----------------------------------------------------
+class ReviewCommandError(RuntimeError):
+    """The labelling queue cannot be built; the message says what is missing."""
+
+
+def recommend_labels(
+    paths: ProjectPaths,
+    *,
+    pool: str,
+    count: int = 50,
+    out: str | None = None,
+    write: bool = True,
+) -> dict[str, Any]:
+    """Score a pool of unlabelled requests and rank the ones worth labelling.
+
+    The pool is read with the same window format as ``jev monitor drift``: questions
+    with optional candidates. Nothing is trained here - the deployed model scores the
+    pool and :mod:`jev_kit.active_learning` decides the order.
+    """
+
+    from jev_contracts.decision import DecisionRequest
+
+    from ..active_learning import recommend
+    from ..inference.engine import DecisionEngine
+    from .window import WindowError, read_window
+
+    if not os.path.isdir(paths.model_dir):
+        raise ReviewCommandError(
+            f"no model at {paths.model_dir}; a labelling queue is built from what the deployed "
+            "model is unsure about, so run 'jev train' first"
+        )
+
+    try:
+        requests = read_window(pool)
+    except WindowError as exc:
+        raise ReviewCommandError(str(exc)) from exc
+
+    engine = DecisionEngine.from_bundle(paths.model_dir)
+    known = _known_labels(paths.model_dir)
+    rows: list[tuple[str, str, str | None, float | None]] = []
+    skipped = 0
+    for request in requests:
+        choices = request.choices or known
+        if len(choices) < 2:
+            skipped += 1
+            continue
+        response = engine.decide(
+            DecisionRequest(
+                request_id=request.request_id,
+                question=request.question,
+                context=request.context,
+                choices=tuple(choices),
+            )
+        )
+        rows.append((request.request_id, request.question, response.decision, float(response.confidence)))
+
+    support = _training_support(paths)
+    confusions = _confusions(paths)
+    queue = recommend(rows, count=count, support=support, confusions=confusions)
+    payload = queue.to_dict()
+    payload.update(
+        {
+            "model_version": engine.model_version,
+            "pool": os.path.abspath(pool),
+            "skipped_examples": skipped,
+            "training_labels": len(support),
+            "queue_path": None,
+        }
+    )
+    notes = list(payload["notes"])
+    if skipped:
+        notes.insert(
+            0,
+            f"{skipped} pool example(s) had no usable candidate set and were left out",
+        )
+    payload["notes"] = notes
+
+    if write:
+        os.makedirs(paths.artifacts_dir, exist_ok=True)
+        destination = out or os.path.join(paths.artifacts_dir, "labelling_queue.csv")
+        os.makedirs(os.path.dirname(os.path.abspath(destination)) or ".", exist_ok=True)
+        # A CSV because the next step is a human in a spreadsheet, not a program.
+        with open(destination, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(
+                handle,
+                fieldnames=["rank", "id", "question", "predicted", "confidence", "score", "reasons"],
+            )
+            writer.writeheader()
+            for row in payload["candidates"]:
+                writer.writerow(
+                    {
+                        "rank": row["rank"],
+                        "id": row["id"],
+                        "question": row["question"],
+                        "predicted": row["predicted"] or "",
+                        "confidence": row["confidence"],
+                        "score": row["score"],
+                        "reasons": "; ".join(row["reasons"]),
+                    }
+                )
+        payload["queue_path"] = os.path.abspath(destination)
+    return payload
+
+
+def _known_labels(directory: str) -> tuple[str, ...]:
+    path = os.path.join(directory, "decision_schema.json")
+    if not os.path.exists(path):
+        return ()
+    with open(path, encoding="utf-8") as handle:
+        return tuple(json.load(handle).get("known_labels", ()))
+
+
+def _training_support(paths: ProjectPaths) -> dict[str, int]:
+    support: dict[str, int] = {}
+    if not os.path.exists(paths.split("train")):
+        return support
+    io, _, _ = require_bench()
+    for example in io.read_jsonl(paths.split("train")):
+        for label in example.labels:
+            support[label] = support.get(label, 0) + 1
+    return support
+
+
+def _confusions(paths: ProjectPaths):
+    from ..active_learning import known_confusions  # noqa: PLC0415 - keeps the import graph small
+
+    if not os.path.exists(paths.evaluation_report):
+        return {}
+    try:
+        with open(paths.evaluation_report, encoding="utf-8") as handle:
+            report = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return known_confusions(report.get("confusion") or {})

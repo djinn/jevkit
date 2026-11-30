@@ -10,7 +10,8 @@ local REST API, a Python SDK and an acceptance-test runner.
 | --------------- | ----------------------------------------------------------- |
 | `backbone`      | encoder interface, reference encoder, UltraBERT verification |
 | `decision_head` | question-conditioned candidate scoring                       |
-| `training`      | import, inspect, split, train, resume, active learning       |
+| `training`      | import, inspect, split, train, resume                        |
+| `active_learning` | ranking a pool of unlabelled requests for labelling        |
 | `calibration`   | temperature scaling, abstention thresholds                   |
 | `compiler`      | knowledge extraction, sparse tables, fusion, edit overlay    |
 | `context`       | sliding windows, typed facts, corrections, session isolation |

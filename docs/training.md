@@ -109,6 +109,46 @@ log-loss before and after fitting so the correction is visible rather than
 implied. `fitted: false` means there was no validation data to fit on, and the
 report says that instead of presenting an unfitted temperature as calibration.
 
+## What to label next
+
+`jev data review` scores a pool of unlabelled requests through the deployed model
+and ranks the ones where a human label is worth more than the next hundred:
+
+```console
+$ jev data review --pool live-questions.jsonl --count 3
+Labelling queue: 3 of 4 scored requests (pool 4, skipped 0)
+
+| # | Predicted | Confidence | Score | Why | Question |
+| - | --------- | ---------- | ----- | --- | -------- |
+| 1 | FRAUD | 0.512 | 0.345 | low confidence, rare class | my card was stolen |
+| 2 | PAYMENTS | 0.604 | 0.301 | adds new vocabulary | the transfer has not arrived |
+| 3 | PAYMENTS | 0.950 | 0.080 | ranks highly on the remaining signals | where is my refund |
+```
+
+The queue is written to `artifacts/labelling_queue.csv` because the next step is a
+person in a spreadsheet.
+
+Four signals are computed, and the fifth is not:
+
+| Signal | What it measures |
+| ------ | ---------------- |
+| Uncertainty | `1 - confidence`; an abstention ranks as certain-to-need-review |
+| Imbalance | how rare the predicted class is in the training split |
+| Failure pattern | whether the predicted class appears in the last evaluation's confusion pairs |
+| Diversity | greedy penalty for lexical overlap with what is already in the batch |
+| Rule disagreement | **not measured**: the policy engine does not record per-candidate rule verdicts |
+
+The last row is the important one. It is reported as unavailable rather than scored
+zero, because a zero reads as "no disagreement found" and would be a lie about a
+measurement nobody took.
+
+Ranking by uncertainty alone returns forty paraphrases of one question, which is a
+labelling budget spent on one example; that is why diversity is applied greedily as
+items are picked. The weights (0.5 uncertainty, 0.2 imbalance, 0.2 failure pattern,
+0.1 diversity) are a heuristic ranking rule, printed in every report so a reviewer
+can disagree with them. They are not a fitted model, and the score is not a
+probability.
+
 ## When the model does not learn
 
 The first thing to check is not the learning rate.

@@ -34,6 +34,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
 | Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
+| Active learning (`jev data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
 | Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
 | Task definitions (`benchmarks/`) | Implemented; every task names its blocker | `tests/unit/bench/test_tasks.py` |
