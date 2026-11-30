@@ -72,6 +72,34 @@ def build_parser() -> argparse.ArgumentParser:
     suites.add_argument("--json", action="store_true")
     suites.set_defaults(handler=_cmd_suites)
 
+    leaderboard = subparsers.add_parser(
+        "leaderboard", help="combine reports into per-track boards and Pareto fronts"
+    )
+    leaderboard.add_argument(
+        "--report",
+        action="append",
+        default=[],
+        metavar="PATH[=TRACK]",
+        help="a report.json written by 'jev-bench run'; repeatable",
+    )
+    leaderboard.add_argument(
+        "--track",
+        default="supervised",
+        help="board for reports without an explicit PATH=TRACK (zero_shot, supervised, "
+        "knowledge_augmented, streaming, hardware_efficiency)",
+    )
+    leaderboard.add_argument(
+        "--pareto",
+        default="quality,latency_p95_ms",
+        help="objectives for the front, comma-separated (quality is maximised)",
+    )
+    leaderboard.add_argument(
+        "--official-only", action="store_true", help="hide entries that do not meet §10.2"
+    )
+    leaderboard.add_argument("--out", default=None, help="write the board as JSON here")
+    leaderboard.add_argument("--json", action="store_true")
+    leaderboard.set_defaults(handler=_cmd_leaderboard)
+
     adapters = subparsers.add_parser("adapters", help="list the built-in adapters")
     adapters.set_defaults(handler=_cmd_adapters)
 
@@ -222,6 +250,61 @@ def _cmd_suites(args: argparse.Namespace) -> int:
         "No public suite is verified yet: none has been imported, licence-reviewed and "
         "hashed. Use --data to run against a local copy in the documented format."
     )
+    return EXIT_OK
+
+
+def _cmd_leaderboard(args: argparse.Namespace) -> int:
+    from .leaderboard import TRACKS, Leaderboard, LeaderboardError, entry_from_result
+
+    if not args.report:
+        raise BenchError("--report is required; pass at least one report.json from 'jev-bench run'")
+
+    objectives = [name.strip() for name in args.pareto.split(",") if name.strip()]
+    board = Leaderboard()
+    for item in args.report:
+        path, _, override = item.partition("=")
+        track = override or args.track
+        if track not in TRACKS:
+            raise BenchError(
+                f"{path}: unknown track {track!r}; choose from {', '.join(TRACKS)}"
+            )
+        if not os.path.exists(path):
+            raise BenchError(f"no report at {path}")
+        with open(path, encoding="utf-8") as handle:
+            try:
+                payload = json.load(handle)
+            except json.JSONDecodeError as exc:
+                raise BenchError(f"{path} is not valid JSON: {exc}") from exc
+        board.add(entry_from_result(payload, track=track, source=path))
+
+    hidden = 0
+    if args.official_only:
+        hidden = sum(1 for entry in board.entries if not entry.official)
+        board.entries = [entry for entry in board.entries if entry.official]
+
+    for track in board.tracks():
+        try:
+            board.pareto_front(track, objectives=objectives)
+        except LeaderboardError as exc:
+            # The front is a claim; if it cannot be made, say so and keep the board.
+            print(f"note: {track}: {exc}", file=sys.stderr)
+
+    summary = board.to_dict(objectives=objectives)
+    summary["objectives"] = objectives
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            json.dump(summary, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+        return EXIT_OK
+    if hidden:
+        print(f"note: {hidden} unofficial entr{'y' if hidden == 1 else 'ies'} hidden", file=sys.stderr)
+    print(board.render())
+    if args.out:
+        print("")
+        print(f"Board written to {args.out}")
     return EXIT_OK
 
 

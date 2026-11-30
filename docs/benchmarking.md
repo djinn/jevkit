@@ -109,6 +109,47 @@ measurement, including rows the run cannot measure:
 
 A row that is omitted because the run could not measure it reads as if it was met.
 
+## Leaderboards and Pareto fronts (SPECS.md §10.1)
+
+`jev-bench leaderboard` combines `report.json` files into one board per evaluation
+mode. The five boards are separate because they answer different questions:
+
+```
+zero_shot             no task-specific training; candidates supplied at call time
+supervised            fitted on a labelled training split of the same task
+knowledge_augmented   compiled knowledge attached; evidence cited per decision
+streaming             scored over a conversation, where earlier turns are context
+hardware_efficiency   latency, memory and cost per decision on named hardware
+```
+
+```console
+$ jev-bench leaderboard --report runs/jev.json --report runs/keyword.json=zero_shot
+supervised: fitted on a labelled training split of the same task
+
+| Model | Version | Macro-F1 | 95% interval | p95 ms | Repeats | Status |
+| ----- | ------- | -------- | ------------ | ------ | ------- | ------ |
+| jev | 1.0 | 0.9120 | 0.8871-0.9334 | 12.4 | 3 | official |
+
+Pareto front (quality vs p95 latency): jev 1.0
+```
+
+Three properties matter more than the table:
+
+* **No composite score.** Macro-F1, latency, memory and cost are reported side by
+  side. A weighted index would hide the trade-off a buyer is trying to see.
+* **Official and unofficial are labelled.** An entry needs at least two repeats, a
+  recorded seed and a confidence interval to be official (§10.2). Anything less is
+  listed with the reason instead of being dropped, because a board that hides weak
+  evidence looks complete when it is not.
+* **A front will not mix machines.** A Pareto front over latency, memory or cost
+  refuses entries with different hardware signatures: p95 on a laptop and p95 on a
+  server are measurements of two machines. Filter to one signature, or compare
+  quality only - which is a property of the model, not of the box.
+
+The front is computed with `quality` maximised and every other objective
+minimised. Ties do not dominate, so two models that measure identically both appear:
+a board that silently picks one is ranking its own tie-break rule.
+
 ## Offline runs
 
 `jev-bench run --offline` installs the same socket guard the Kit CLI uses

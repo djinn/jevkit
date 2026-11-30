@@ -39,7 +39,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |
 | Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
-| Leaderboard, Pareto front (§10.1) | Not implemented | - |
+| Leaderboard, Pareto front (§10.1) | Implemented; no verified suite to fill it | `tests/unit/bench/test_leaderboard.py` |
 | Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
 
@@ -59,7 +59,8 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 ## Known gaps
 
 1. No pinned UltraBERT checkpoint, so the §35 reference workload (BANKING77-derived
-   500/200/500) has not been run.
+   500/200/500) has not been run. The leaderboards therefore have no verified suite
+   to rank: the boards exist and every entry on them today is a local run.
 2. No pretrained baseline, therefore no "beats baseline" claim against anything
    but the majority-class floor.
 3. A fitted gate has only ever been fitted on synthetic, separable data, where the
