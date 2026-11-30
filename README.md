@@ -28,7 +28,7 @@ packages/
   jev-bench/       datasets, metrics, runners, adapters, reports, leaderboards
   jev-kit/         backbone, decision head, training, calibration, compiler,
                    context, calculations, policies, inference, api, cli
-benchmarks/        task definitions and reference workloads
+benchmarks/        task definitions per family; results live in reports
 tests/             unit, integration, security, regression, acceptance
 containers/        cpu image; cuda and rocm refuse until JEV-002
 scripts/           offline bundle builder, artifact verifier, acceptance runner

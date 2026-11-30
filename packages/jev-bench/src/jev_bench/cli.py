@@ -100,6 +100,15 @@ def build_parser() -> argparse.ArgumentParser:
     leaderboard.add_argument("--json", action="store_true")
     leaderboard.set_defaults(handler=_cmd_leaderboard)
 
+    tasks = subparsers.add_parser(
+        "tasks", help="list the task definitions in a benchmarks/ tree"
+    )
+    tasks.add_argument(
+        "--directory", default="benchmarks", help="task tree to read (default: ./benchmarks)"
+    )
+    tasks.add_argument("--json", action="store_true")
+    tasks.set_defaults(handler=_cmd_tasks)
+
     adapters = subparsers.add_parser("adapters", help="list the built-in adapters")
     adapters.set_defaults(handler=_cmd_adapters)
 
@@ -305,6 +314,40 @@ def _cmd_leaderboard(args: argparse.Namespace) -> int:
     if args.out:
         print("")
         print(f"Board written to {args.out}")
+    return EXIT_OK
+
+
+def _cmd_tasks(args: argparse.Namespace) -> int:
+    from .datasets.tasks import TaskError, load_tasks, summarise
+
+    try:
+        tasks = load_tasks(args.directory)
+    except TaskError as exc:
+        raise BenchError(str(exc)) from exc
+    report = summarise(tasks)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return EXIT_OK
+
+    runnable = report["runnable"]
+    print(
+        f"{len(tasks)} tasks across {len(report['families'])} families: "
+        f"{runnable} runnable, {len(tasks) - runnable} blocked or template"
+    )
+    print("")
+    print("| Task | Family | Track | Status | Waiting on |")
+    print("| ---- | ------ | ----- | ------ | ---------- |")
+    for task in report["tasks"]:
+        waiting = task["blocked_reason"] or ("-" if task["runnable"] else "a customer dataset")
+        print(
+            f"| {task['task_id']} | {task['family']} | {task['track']} | "
+            f"{task['status']} | {waiting} |"
+        )
+    print("")
+    print(
+        "A task file says what is measured and what it waits for. Results live in reports "
+        "written by 'jev-bench run'; 'jev-bench leaderboard' combines those."
+    )
     return EXIT_OK
 
 

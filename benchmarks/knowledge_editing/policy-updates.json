@@ -1,0 +1,20 @@
+{
+  "format": "jev-task/1",
+  "family": "knowledge_editing",
+  "task_id": "knowledge-editing-policy-updates",
+  "title": "Compiled knowledge improves a decision, and an update changes it",
+  "track": "knowledge_augmented",
+  "measures": [
+    "macro_f1_gain_over_model",
+    "citation_precision",
+    "update_latency_ms",
+    "rollback_correctness"
+  ],
+  "requires": [
+    "a labelled corpus whose answers depend on policy text",
+    "the \u00a717.2 promotion criteria to be met",
+    "a fitted gate, not a zero-scale one"
+  ],
+  "status": "blocked",
+  "blocked_reason": "the compiler has not met the \u00a717.2 promotion criteria, and a fitted gate has only ever been fitted on separable synthetic data where every scale stays at zero"
+}

@@ -35,6 +35,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
 | Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
+| Task definitions (`benchmarks/`) | Implemented; every task names its blocker | `tests/unit/bench/test_tasks.py` |
 | Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |
 | Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |

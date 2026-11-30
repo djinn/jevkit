@@ -1,0 +1,20 @@
+{
+  "format": "jev-task/1",
+  "family": "hardware",
+  "task_id": "hardware-efficiency",
+  "title": "Latency, memory and cost per decision on named hardware",
+  "track": "hardware_efficiency",
+  "measures": [
+    "p50_latency_ms",
+    "p95_latency_ms",
+    "peak_rss_mb",
+    "throughput_per_second",
+    "energy_joules_per_decision"
+  ],
+  "requires": [
+    "certified hardware from SPECS.md \u00a725",
+    "a power measurement for the energy field, which is reported as null today"
+  ],
+  "status": "blocked",
+  "blocked_reason": "SPECS.md \u00a725 profiles are proposals, not certified hardware, and nothing in this repository measures power: energy_joules_per_decision is reported as null, and a plausible number in that field would be worse than an empty one"
+}

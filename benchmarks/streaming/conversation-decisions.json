@@ -1,0 +1,19 @@
+{
+  "format": "jev-task/1",
+  "family": "streaming",
+  "task_id": "streaming-conversation-decisions",
+  "title": "Decisions over a conversation (sliding window, SPECS.md \u00a718)",
+  "track": "streaming",
+  "measures": [
+    "accuracy",
+    "evidence_precision",
+    "window_eviction_correctness",
+    "p95_latency_ms"
+  ],
+  "requires": [
+    "a conversation corpus with turn-level labels",
+    "a window policy per task"
+  ],
+  "status": "blocked",
+  "blocked_reason": "no conversation corpus with turn-level labels has been imported, so the \u00a718.3 acceptance tests have only run on synthetic sessions"
+}

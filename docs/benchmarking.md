@@ -150,6 +150,14 @@ The front is computed with `quality` maximised and every other objective
 minimised. Ties do not dominate, so two models that measure identically both appear:
 a board that silently picks one is ranking its own tie-break rule.
 
+## Task definitions
+
+`benchmarks/` holds one `task.json` per family - public, enterprise, streaming,
+knowledge editing, hardware - describing what is measured and what the family waits
+for. `jev-bench tasks --directory benchmarks` lists them. No task is runnable today:
+every public suite is still waiting on licence review and a pinned revision, and each
+file says so.
+
 ## Offline runs
 
 `jev-bench run --offline` installs the same socket guard the Kit CLI uses

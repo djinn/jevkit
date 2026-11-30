@@ -1,0 +1,20 @@
+{
+  "format": "jev-task/1",
+  "family": "enterprise",
+  "task_id": "enterprise-claims-triage",
+  "title": "Claims triage (customer data, supervised)",
+  "track": "supervised",
+  "measures": [
+    "macro_f1",
+    "critical_class_recall",
+    "abstention_rate",
+    "p95_latency_ms"
+  ],
+  "requires": [
+    "a customer dataset in the documented formats",
+    "a designated critical class",
+    "a licence-reviewed split manifest"
+  ],
+  "status": "template",
+  "blocked_reason": ""
+}
