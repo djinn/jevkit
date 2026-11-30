@@ -29,6 +29,7 @@ from typing import Any
 from ..decision_head.model import DecisionHead, sigmoid, softmax
 from .dataset import EncodedExample
 from .metrics import accuracy, inverse_frequency_weights, macro_f1
+from .progress import write_training_progress
 
 CHECKPOINT_GLOB = "checkpoint-epoch*.json"
 
@@ -156,6 +157,18 @@ def train_head(
             seconds=round(time.perf_counter() - epoch_started, 3),
         )
         history.epochs.append(stats)
+        if config.checkpoint_dir:
+            # Progress is recorded before the checkpoint and before the callback:
+            # a scrape triggered from on_epoch should see the epoch that just
+            # finished, and the checkpoint is the expensive write of the two.
+            write_training_progress(
+                config.checkpoint_dir,
+                epoch=epoch,
+                epochs=config.epochs,
+                train_loss=stats.train_loss,
+                validation_macro_f1=stats.validation_macro_f1,
+                seconds=stats.seconds,
+            )
         if on_epoch is not None:
             on_epoch(stats)
 
@@ -191,6 +204,19 @@ def train_head(
     history.best_validation_macro_f1 = round(max(best_f1, 0.0), 6) if best_f1 >= 0 else 0.0
     history.duration_seconds = time.perf_counter() - started
     head.version = f"trained-{config.epochs}ep-seed{config.seed}"
+    if config.checkpoint_dir and history.epochs:
+        # The last line a finished run writes: a progress file still saying
+        # "epoch 2 of 3" after training returned would be a stale signal, and
+        # the age of the file is what tells the two apart.
+        write_training_progress(
+            config.checkpoint_dir,
+            epoch=history.epochs[-1].epoch,
+            epochs=config.epochs,
+            complete=True,
+            train_loss=history.epochs[-1].train_loss,
+            validation_macro_f1=history.best_validation_macro_f1,
+            seconds=history.duration_seconds,
+        )
     return history
 
 

@@ -163,6 +163,50 @@ def test_checkpoint_is_written_and_resumes() -> None:
         assert [item.epoch for item in resumed.epochs] == [1, 2, 3, 4]
 
 
+def test_training_records_progress_beside_its_checkpoints(tmp_path) -> None:
+    from jev_kit.training.progress import read_training_progress
+
+    encoder, head = _setup()
+    examples = _examples()
+    train = encode_examples(examples, encoder, head.feature_space)
+    validation = encode_examples(examples[:3], encoder, head.feature_space)
+
+    seen: list[dict | None] = []
+
+    def on_epoch(stats) -> None:
+        # what a metrics scrape would see while the run is in flight
+        seen.append(read_training_progress(str(tmp_path)))
+
+    train_head(
+        head,
+        train,
+        validation,
+        TrainConfig(epochs=3, learning_rate=0.3, checkpoint_dir=str(tmp_path)),
+        on_epoch=on_epoch,
+    )
+
+    assert [entry["epoch"] for entry in seen] == [1, 2, 3]
+    assert [entry["complete"] for entry in seen] == [False, False, False]
+    assert [entry["epochs"] for entry in seen] == [3, 3, 3]
+
+    progress = read_training_progress(str(tmp_path))
+    assert progress["epoch"] == 3 and progress["epochs"] == 3
+    assert progress["ratio"] == 1.0
+    # the last line a finished run writes, so a later reader can tell a completed
+    # run from one that stopped at epoch 2 of 5
+    assert progress["complete"] is True
+    assert progress["validation_macro_f1"] is not None
+
+
+def test_no_checkpoint_directory_means_no_progress_file(tmp_path) -> None:
+    from jev_kit.training.progress import PROGRESS_FILENAME
+
+    encoder, head = _setup()
+    train = encode_examples(_examples(), encoder, head.feature_space)
+    train_head(head, train, [], TrainConfig(epochs=1, learning_rate=0.3))
+    assert not list(tmp_path.glob(PROGRESS_FILENAME))
+
+
 def test_resume_without_checkpoint_fails_clearly(tmp_path) -> None:
     encoder, head = _setup()
     train = encode_examples(_examples(2), encoder, head.feature_space)
