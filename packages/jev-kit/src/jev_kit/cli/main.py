@@ -261,6 +261,24 @@ def build_parser() -> argparse.ArgumentParser:
     k_rollback.add_argument("--json", action="store_true")
     k_rollback.set_defaults(handler=_cmd_knowledge_rollback)
 
+    monitor = subparsers.add_parser("monitor", help="watch a deployment for drift (SPECS.md §33.1)")
+    monitor_sub = monitor.add_subparsers(dest="monitor_command", metavar="ACTION")
+    m_drift = monitor_sub.add_parser(
+        "drift", help="compare a window of live requests with the validation window"
+    )
+    m_drift.add_argument(
+        "--current", required=True, help="JSONL of requests being decided now (label optional)"
+    )
+    m_drift.add_argument(
+        "--reference-split", default="validation", help="split to use as the reference window"
+    )
+    m_drift.add_argument(
+        "--thresholds", default=None, help="JSON file overriding the named drift thresholds"
+    )
+    m_drift.add_argument("--no-write", action="store_true", help="do not write artifacts/drift.json")
+    m_drift.add_argument("--json", action="store_true")
+    m_drift.set_defaults(handler=_cmd_monitor_drift)
+
     status = subparsers.add_parser("status", help="summarise the project state")
     status.add_argument("--json", action="store_true")
     status.set_defaults(handler=_cmd_status)
@@ -594,6 +612,29 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def _cmd_monitor_drift(args: argparse.Namespace) -> int:
+    from .monitor_cmds import (
+        DriftCommandError,
+        drift_report,
+        read_drift_thresholds,
+        render_drift,
+    )
+
+    current = args.current if os.path.isabs(args.current) else os.path.join(_paths(args).root, args.current)
+    try:
+        payload = drift_report(
+            _paths(args),
+            current=current,
+            reference_split=args.reference_split,
+            thresholds=read_drift_thresholds(args.thresholds),
+            write=not args.no_write,
+        )
+    except DriftCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(payload, indent=2, sort_keys=True) if args.json else render_drift(payload))
+    return 0
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
     config = _config(args, required=False)
     paths = _paths(args)
@@ -605,6 +646,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         "splits": {name: os.path.exists(paths.split(name)) for name in SPLIT_NAMES},
         "dataset_manifest": os.path.exists(paths.dataset_manifest),
         "model": None,
+        "drift": None,
         "notes": list(config.warnings()) if config else [],
     }
     if os.path.isdir(paths.model_dir):
@@ -612,6 +654,20 @@ def _cmd_status(args: argparse.Namespace) -> int:
             payload["model"] = model_summary(paths)
         except Exception as exc:  # a broken bundle is a status, not a crash
             payload["model"] = {"error": str(exc)}
+    drift_path = os.path.join(paths.artifacts_dir, "drift.json")
+    if os.path.exists(drift_path):
+        try:
+            with open(drift_path, encoding="utf-8") as handle:
+                stored_drift = json.load(handle)
+            payload["drift"] = {
+                "recommendation": stored_drift.get("recommendation"),
+                "breached": stored_drift.get("breached", []),
+                "reference_n": stored_drift.get("reference_n"),
+                "current_n": stored_drift.get("current_n"),
+                "path": drift_path,
+            }
+        except (OSError, ValueError) as exc:  # a broken report is a status, not a crash
+            payload["drift"] = {"error": str(exc), "path": drift_path}
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
         return 0
@@ -629,6 +685,14 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print(f"Model: INVALID ({model['error']})")
     else:
         print(f"Model: {model['model_version']} ({model['model_directory']})")
+    drift = payload["drift"]
+    if drift and "error" in drift:
+        print(f"Drift: report unreadable ({drift['error']})")
+    elif drift:
+        print(
+            f"Drift: {drift['recommendation'].replace('_', ' ')} "
+            f"({drift['reference_n']} reference vs {drift['current_n']} current decisions)"
+        )
     _print_notes(payload["notes"])
     return 0
 

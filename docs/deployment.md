@@ -116,6 +116,47 @@ to: per-label scales describe one association table, so a gate fitted for v1 is
 not applied when v2 is active. `GET /v1/models` reports the gate state in
 `limitations`.
 
+## Drift (SPECS.md §33.1)
+
+There is no decision log by default: nothing in this product records the questions a
+deployment answers, because §32 says customer content is not logged. Drift is
+therefore measured on a window the operator exports:
+
+```console
+$ jev monitor drift --current live-window.jsonl
+Drift: 60 reference decisions (validation split) vs 40 current
+
+| Signal | Reference | Current | Shift | Threshold | Status |
+| ------ | --------- | ------- | ----- | --------- | ------ |
+| class_distribution_js | 0.0000 | 0.4521 | +0.4521 | 0.1000 | MOVED |
+| confidence_mean | 0.9421 | 0.9104 | -0.0317 | 0.0500 | within |
+| abstention_rate | 0.0000 | 0.0000 | +0.0000 | 0.0500 | within |
+| length_median | 38.0000 | 41.0000 | +3.0000 | 0.3000 | within |
+
+Recommendation: investigate
+  - the mix of predicted classes changed
+```
+
+The reference window is the validation split scored through the deployed model; the
+current window is a JSONL file of requests, where `label` is optional. Without
+labels the comparison covers distribution and behaviour only, and the report says
+so rather than reporting accuracy as unchanged.
+
+Two refusals matter:
+
+* **A recommendation, not an action.** Retraining replaces a measured model with an
+  unmeasured one until the release gate runs again, so the tool never does it.
+* **No verdict on small samples.** Fewer than 30 decisions in either window returns
+  `insufficient_evidence`: the numbers are reported and the recommendation is
+  withheld, because a monitor that cries wolf on Monday is switched off by Friday.
+
+Retraining is suggested only when two independent groups moved - quality plus
+something else, or distribution plus behaviour. A confidence dip alone is usually a
+harder slice of traffic; a class shift alone can be a marketing campaign.
+
+The report holds counts, class shares and lengths, never the requests.
+`artifacts/drift.json` is the artefact and `jev status` shows its verdict.
+
 ## Metrics
 
 `/v1/metrics` is Prometheus text: request counters by endpoint template and status

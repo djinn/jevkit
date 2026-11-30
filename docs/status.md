@@ -33,6 +33,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | CLI: doctor, init, data, train, evaluate, export, serve, quickstart, status, knowledge | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
+| Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
 | Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
 | Task definitions (`benchmarks/`) | Implemented; every task names its blocker | `tests/unit/bench/test_tasks.py` |
@@ -68,5 +69,8 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
    model is already right and every scale stays at zero. Whether compiled
    knowledge can move a score on a real workload is unmeasured, which is the
    §17.2 promotion question rather than a missing feature.
-4. `make lint` requires `ruff`, which is not installed in the development
+4. Drift is measured against a window the operator exports; there is no decision
+   log, because §32 forbids logging customer content by default. Monitoring a
+   deployment therefore means exporting requests from whatever is in front of it.
+5. `make lint` requires `ruff`, which is not installed in the development
    environment used to build this repository.

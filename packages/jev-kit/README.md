@@ -20,6 +20,7 @@ local REST API, a Python SDK and an acceptance-test runner.
 | `export`        | model bundles, manifest hashing, verification                |
 | `config`        | the `jev.yaml` project contract and training profiles         |
 | `api`           | local REST API with typed errors and metrics                 |
+| `monitoring`    | drift detection over decisions, never over request text       |
 | `cli`           | the `jev` command                                            |
 | `acceptance`    | the 60-minute release gate                                   |
 
