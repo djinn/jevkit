@@ -30,7 +30,7 @@ packages/
                    context, calculations, policies, inference, api, cli
 benchmarks/        task definitions and reference workloads
 tests/             unit, integration, security, regression, acceptance
-containers/        cpu / cuda / rocm images
+containers/        cpu image; cuda and rocm refuse until JEV-002
 scripts/           offline bundle builder, artifact verifier, acceptance runner
 docs/              quickstart, hardware, training, deployment, benchmarking
 ```
@@ -90,6 +90,20 @@ Two things the bundle will not pretend:
 Sections of the §27 layout that this product cannot fill - tokenizers for a hashed
 n-gram encoder, container images published separately - are named in the manifest
 under `absent` with the reason.
+
+## Containers
+
+`scripts/build_container.py` assembles the build context (the three source trees,
+the entrypoint, a verified bundle's model and wheelhouse) and builds
+`containers/cpu/Dockerfile` as `jev-kit` or `jev-bench`. The image runs as uid 10001,
+installs from that context with `--no-index` and needs no network at build time,
+because the runtime has no third-party dependencies.
+
+The `cuda` and `rocm` directories contain a README rather than a Dockerfile: nothing
+in this repository would use the GPU until the UltraBERT checkpoint and runtime are
+pinned (JEV-002), and an image with a CUDA base that runs the CPU encoder would be a
+tag, not a capability. Apple MPS is not available in a Linux container and is not
+claimed here.
 
 ## The release gate
 

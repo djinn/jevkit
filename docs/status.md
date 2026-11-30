@@ -40,7 +40,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |
 | Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
 | Leaderboard, Pareto front (§10.1) | Not implemented | - |
-| Containers (§28) | Not built | - |
+| Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
 
 ## What the numbers mean
