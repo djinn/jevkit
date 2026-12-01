@@ -66,6 +66,14 @@ class DecisionHead:
     encoder_version: str = "unknown"
     trained_examples: int = 0
     version: str = "untrained"
+    quantization: dict[str, Any] | None = None
+    """How the weights on disk were encoded, when they were quantised.
+
+    The in-memory weights are always floats: a quantised bundle is dequantised on
+    load so that scoring runs through one code path. Keeping the encoding here
+    means a report can say which precision produced a decision without consulting
+    the manifest.
+    """
 
     def __post_init__(self) -> None:
         if self.mode not in {"single_label", "multi_label"}:
@@ -122,7 +130,7 @@ class DecisionHead:
     # -- persistence -----------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         config = self.feature_space.config
-        return {
+        payload = {
             "schema_version": HEAD_SCHEMA_VERSION,
             "mode": self.mode,
             "version": self.version,
@@ -138,6 +146,23 @@ class DecisionHead:
             # sorted so the serialised head is byte-identical across runs
             "weights": [[index, round(value, 8)] for index, value in sorted(self.weights.items())],
         }
+        if self.quantization is not None:
+            payload["weights"] = self._quantized_weights()
+            payload["quantization"] = dict(self.quantization)
+        return payload
+
+    def _quantized_weights(self) -> list[list[int]]:
+        """Encode weights as int8 codes against the stored scale.
+
+        A hand-edited float weight would be silently rounded to the nearest code
+        here, which is the honest outcome: the file says int8, so the file wins.
+        """
+
+        scale = float(self.quantization["scale"])  # type: ignore[index]
+        return [
+            [index, max(-127, min(127, int(round(value / scale))))]
+            for index, value in sorted(self.weights.items())
+        ]
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> DecisionHead:
@@ -157,10 +182,29 @@ class DecisionHead:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise HeadError(f"invalid feature_space in head payload: {exc}") from exc
+        encoding = payload.get("quantization")
         weights: dict[int, float] = {}
         for entry in payload.get("weights", []):
             index, value = entry
-            weights[int(index)] = float(value)
+            # a quantised head stores integer codes; reading them as floats and
+            # then dequantising would turn the range check into a comparison
+            # against 0.0 and fail with a message about the wrong number
+            weights[int(index)] = int(value) if encoding is not None else float(value)
+        if encoding is not None:
+            if not isinstance(encoding, Mapping):
+                raise HeadError("head payload has a quantization block that is not an object")
+            scale = encoding.get("scale")
+            if encoding.get("scheme") != "int8-symmetric" or not isinstance(scale, (int, float)):
+                raise HeadError(
+                    f"unsupported quantization {encoding.get('scheme')!r} or a missing scale; "
+                    "this build reads int8-symmetric weights only"
+                )
+            from ..export.quantize import QuantizationError, dequantize_weights
+
+            try:
+                weights = dequantize_weights(weights, float(scale))
+            except QuantizationError as exc:
+                raise HeadError(f"quantized head cannot be read: {exc}") from exc
         encoder = payload.get("encoder") or {}
         return cls(
             feature_space=CandidateFeatureSpace(config=config),
@@ -170,6 +214,7 @@ class DecisionHead:
             encoder_version=str(encoder.get("version", "unknown")),
             trained_examples=int(payload.get("trained_examples", 0)),
             version=str(payload.get("version", "untrained")),
+            quantization=dict(encoding) if isinstance(encoding, Mapping) else None,
         )
 
     def save(self, path: str) -> str:
