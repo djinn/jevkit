@@ -150,6 +150,19 @@ The front is computed with `quality` maximised and every other objective
 minimised. Ties do not dominate, so two models that measure identically both appear:
 a board that silently picks one is ranking its own tie-break rule.
 
+## Multilingual tasks (JEV-023)
+
+`benchmarks/multilingual/` holds what a language-coverage claim would have to be
+measured against: MASSIVE intents zero-shot across eight languages, and a
+cross-lingual-transfer template (train in one language, decide in another, report
+the delta). Both are blocked or template, and the zero-shot one says why in the
+blocker: the reference encoder hashes word n-grams and has never been evaluated on
+any language but English, so the first number it produced would measure the
+encoder's blind spot.
+
+A `multilingual` task must name its `languages`; `jev-bench tasks` prints the union
+so the coverage of the tree is visible without reading seven files.
+
 ## Task definitions
 
 `benchmarks/` holds one `task.json` per family - public, enterprise, streaming,

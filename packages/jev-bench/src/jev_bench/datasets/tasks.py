@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -30,6 +31,14 @@ __all__ = ["TASK_FORMAT", "TaskDefinition", "TaskError", "load_task", "load_task
 
 TASK_FORMAT = "jev-task/1"
 STATUSES = ("blocked", "template", "ready")
+MULTILINGUAL_FAMILY = "multilingual"
+LANGUAGE_TAG = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+"""BCP-47-shaped, and only the shape.
+
+This is not a language tag validator and does not pretend to be one: it stops
+``english`` and ``EN_US`` from arriving as language codes, which is enough for a
+task descriptor. Registering a language subtag properly belongs to whoever
+imports the data, not to a JSON file in ``benchmarks/``."""
 
 
 class TaskError(ValueError):
@@ -48,6 +57,7 @@ class TaskDefinition:
     blocked_reason: str
     suites: tuple[str, ...]
     path: str
+    languages: tuple[str, ...] = ()
 
     @property
     def runnable(self) -> bool:
@@ -64,6 +74,7 @@ class TaskDefinition:
             "status": self.status,
             "blocked_reason": self.blocked_reason,
             "suites": list(self.suites),
+            "languages": list(self.languages),
             "runnable": self.runnable,
             "path": self.path,
         }
@@ -93,6 +104,7 @@ def load_task(path: str) -> TaskDefinition:
             "status",
             "blocked_reason",
             "suites",
+            "languages",
         }
     )
     if unknown:
@@ -135,6 +147,22 @@ def load_task(path: str) -> TaskDefinition:
     if not measures:
         raise TaskError(f"{path}: a task must name at least one measure")
 
+    languages = tuple(str(item) for item in payload.get("languages") or ())
+    for tag in languages:
+        if not LANGUAGE_TAG.match(tag):
+            raise TaskError(
+                f"{path}: language {tag!r} is not a language tag; use a BCP-47-shaped lower-case "
+                "code such as 'en', 'de' or 'zh-Hans'"
+            )
+    if len(set(languages)) != len(languages):
+        raise TaskError(f"{path}: a language is listed twice")
+    if (family or directory_family) == MULTILINGUAL_FAMILY and not languages:
+        # The whole point of this family is which languages a result covers; a
+        # multilingual task that does not say leaves the number uninterpretable.
+        raise TaskError(
+            f"{path}: a {MULTILINGUAL_FAMILY} task must list the languages it covers"
+        )
+
     return TaskDefinition(
         family=family or directory_family,
         task_id=str(payload.get("task_id") or os.path.splitext(os.path.basename(path))[0]),
@@ -146,6 +174,7 @@ def load_task(path: str) -> TaskDefinition:
         blocked_reason=blocked_reason,
         suites=suites,
         path=os.path.abspath(path),
+        languages=languages,
     )
 
 
@@ -169,6 +198,7 @@ def summarise(tasks: Sequence[TaskDefinition]) -> dict[str, Any]:
     return {
         "tasks": [task.to_dict() for task in tasks],
         "families": sorted({task.family for task in tasks}),
+        "languages": sorted({tag for task in tasks for tag in task.languages}),
         "runnable": sum(1 for task in tasks if task.runnable),
     }
 

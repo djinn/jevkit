@@ -1,0 +1,25 @@
+{
+  "format": "jev-task/1",
+  "family": "multilingual",
+  "task_id": "multilingual-cross-lingual-transfer",
+  "title": "Train in one language, decide in another (customer data)",
+  "track": "supervised",
+  "languages": [
+    "en",
+    "de",
+    "fr"
+  ],
+  "measures": [
+    "accuracy",
+    "macro_f1",
+    "per_language_accuracy",
+    "cross_language_delta"
+  ],
+  "requires": [
+    "labelled examples in the training language",
+    "labelled examples in each evaluation language",
+    "a stated per-language sample size, so a two-example language is not reported as a result"
+  ],
+  "status": "template",
+  "blocked_reason": ""
+}

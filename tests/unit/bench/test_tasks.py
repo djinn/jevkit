@@ -14,7 +14,13 @@ import os
 import pytest
 
 from jev_bench.cli import main
-from jev_bench.datasets.tasks import TASK_FORMAT, TaskError, load_task, load_tasks
+from jev_bench.datasets.tasks import (
+    LANGUAGE_TAG,
+    TASK_FORMAT,
+    TaskError,
+    load_task,
+    load_tasks,
+)
 from jev_bench.leaderboard import TRACKS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -47,20 +53,28 @@ def _write(tmp_path, payload: dict, family: str = "public") -> str:
 
 # -- the tree in this repository -------------------------------------------
 def test_every_spec_family_has_a_directory() -> None:
-    for family in ("public", "enterprise", "streaming", "knowledge_editing", "hardware"):
+    for family in (
+        "public",
+        "enterprise",
+        "streaming",
+        "knowledge_editing",
+        "hardware",
+        "multilingual",
+    ):
         assert os.path.isdir(os.path.join(TREE, family)), family
 
 
 def test_the_tree_loads_and_nothing_in_it_pretends_to_be_runnable() -> None:
     tasks = load_tasks(TREE)
 
-    assert len(tasks) == 5
+    assert len(tasks) == 7
     assert {task.family for task in tasks} == {
         "public",
         "enterprise",
         "streaming",
         "knowledge_editing",
         "hardware",
+        "multilingual",
     }
     assert all(not task.runnable for task in tasks)
     for task in tasks:
@@ -138,10 +152,75 @@ def test_a_template_task_needs_no_blocker(tmp_path) -> None:
 
 
 # -- the command -----------------------------------------------------------
+def test_a_multilingual_task_says_which_languages_it_covers() -> None:
+    tasks = [task for task in load_tasks(TREE) if task.family == "multilingual"]
+    assert tasks
+    for task in tasks:
+        assert task.languages, f"{task.task_id} must name its languages"
+        assert all(LANGUAGE_TAG.match(tag) for tag in task.languages)
+
+
+def test_every_language_a_multilingual_task_covers_is_reported_once(tmp_path) -> None:
+    path = _write(
+        tmp_path,
+        _task(family="multilingual", languages=["en", "de"], status="template", blocked_reason=""),
+        family="multilingual",
+    )
+    task = load_task(path)
+    assert task.languages == ("en", "de")
+    assert task.to_dict()["languages"] == ["en", "de"]
+
+
+def test_a_multilingual_task_without_languages_is_refused(tmp_path) -> None:
+    path = _write(
+        tmp_path,
+        _task(family="multilingual", status="template", blocked_reason=""),
+        family="multilingual",
+    )
+    with pytest.raises(TaskError, match="must list the languages"):
+        load_task(path)
+
+
+def test_a_language_is_written_as_a_tag_not_a_language_name(tmp_path) -> None:
+    for bad in ("english", "EN", "en_US", ""):
+        path = _write(
+            tmp_path,
+            _task(
+                family="multilingual",
+                languages=[bad],
+                status="template",
+                blocked_reason="",
+            ),
+            family="multilingual",
+        )
+        with pytest.raises(TaskError, match="not a language tag"):
+            load_task(path)
+
+
+def test_the_same_language_twice_is_refused(tmp_path) -> None:
+    path = _write(
+        tmp_path,
+        _task(
+            family="multilingual",
+            languages=["en", "en"],
+            status="template",
+            blocked_reason="",
+        ),
+        family="multilingual",
+    )
+    with pytest.raises(TaskError, match="listed twice"):
+        load_task(path)
+
+
+def test_a_monolingual_task_may_omit_languages(tmp_path) -> None:
+    path = _write(tmp_path, _task())
+    assert load_task(path).languages == ()
+
+
 def test_the_command_lists_the_tree(capsys) -> None:
     assert main(["tasks", "--directory", TREE]) == 0
     out = capsys.readouterr().out
-    assert "5 tasks across 5 families" in out
+    assert "7 tasks across 6 families" in out
     assert "0 runnable" in out
     assert "policy-updates" in out
 
@@ -150,7 +229,7 @@ def test_the_command_prints_json(capsys) -> None:
     assert main(["tasks", "--directory", TREE, "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["runnable"] == 0
-    assert len(payload["tasks"]) == 5
+    assert len(payload["tasks"]) == 7
 
 
 def test_the_command_names_a_missing_tree(capsys) -> None:

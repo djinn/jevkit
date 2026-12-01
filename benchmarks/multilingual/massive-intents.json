@@ -1,0 +1,34 @@
+{
+  "format": "jev-task/1",
+  "family": "multilingual",
+  "task_id": "multilingual-massive-intents",
+  "title": "Multilingual intent decisions on MASSIVE, zero-shot",
+  "track": "zero_shot",
+  "suites": [
+    "massive"
+  ],
+  "languages": [
+    "en",
+    "de",
+    "es",
+    "fr",
+    "hi",
+    "ja",
+    "pt",
+    "zh"
+  ],
+  "measures": [
+    "macro_f1",
+    "accuracy",
+    "per_language_accuracy",
+    "structured_output_validity"
+  ],
+  "requires": [
+    "a licence review for the suite",
+    "a pinned dataset revision",
+    "a reviewed task transformation from utterance-and-intent to a decision request",
+    "one labelled example per language before any per-language number is reported"
+  ],
+  "status": "blocked",
+  "blocked_reason": "no multilingual suite is verified (licence review, revision pinning and task transformation pending), and the reference encoder is a word-hashing encoder fitted on English text: it has never been evaluated on any language but English, so any number here would describe the encoder's blind spot rather than the model's ability"
+}

@@ -8,6 +8,7 @@ benchmarks/
 ├── enterprise/          customer-shaped decision tasks, supervised
 ├── streaming/           conversation-shaped decisions
 ├── knowledge_editing/   compiled knowledge with cited evidence
+├── multilingual/        decisions in more than one language
 └── hardware/            latency, memory and cost on named hardware
 ```
 
@@ -18,7 +19,7 @@ numbers nobody can reproduce.
 
 ```console
 $ jev-bench tasks --directory benchmarks
-5 tasks across 5 families: 0 runnable, 5 blocked or template
+7 tasks across 6 families: 0 runnable, 7 blocked or template
 ```
 
 Every task today is `blocked` or a `template`, and each one names its blocker. The
@@ -34,6 +35,11 @@ target as a benchmark.
 | `ready` | runnable now: its suites are verified and its measures exist |
 | `template` | a task shape for a customer's own data; no data ships here |
 | `blocked` | waiting on a named artefact, and says which |
+
+A `multilingual` task must list the `languages` it covers, because a per-language
+accuracy whose language is unknown cannot be read. Tags are BCP-47-shaped
+(`en`, `de`, `zh-Hans`); the loader checks the shape and nothing else, because
+registering a subtag properly belongs to whoever imports the data.
 
 A `ready` task may not name a suite the registry still blocks, and a `blocked`
 task must say what it is waiting for. `jev_bench.datasets.tasks` enforces both,

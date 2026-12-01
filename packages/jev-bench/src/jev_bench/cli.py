@@ -344,6 +344,12 @@ def _cmd_tasks(args: argparse.Namespace) -> int:
             f"{task['status']} | {waiting} |"
         )
     print("")
+    if report["languages"]:
+        print(
+            f"Languages covered: {', '.join(report['languages'])}. A per-language number is only "
+            "reported for a language with labelled examples in the run."
+        )
+        print("")
     print(
         "A task file says what is measured and what it waits for. Results live in reports "
         "written by 'jev-bench run'; 'jev-bench leaderboard' combines those."
