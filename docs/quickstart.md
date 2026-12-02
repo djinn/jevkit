@@ -129,6 +129,20 @@ claims/
 └── dist/                     exported bundle for deployment
 ```
 
+## Once it is serving
+
+| Question | Command | Guide |
+| -------- | ------- | ----- |
+| Is the model still appropriate for the traffic? | `jev monitor drift --current window.jsonl` | [deployment](deployment.md#drift-specsmd-331) |
+| Which examples should we label next? | `jev data review --pool pool.jsonl --count 50` | [training](training.md#what-to-label-next) |
+| Can compiled knowledge move a decision? | `jev knowledge gate` | [deployment](deployment.md) |
+| What is this deployment doing right now? | `GET /v1/metrics` | [deployment](deployment.md#metrics-specsmd-32) |
+| Can the model ship smaller? | `jev export --quantize int8 --output ./dist8` | [deployment](deployment.md#int8-export-jev-025) |
+| Which model should we run? | `jev-bench leaderboard --report ...` | [benchmarking](benchmarking.md) |
+
+Each of those answers a question the product can actually measure, and each says
+what it cannot measure on this data.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
