@@ -156,6 +156,13 @@ def build_parser() -> argparse.ArgumentParser:
         default="./dist",
         help="destination directory; relative paths resolve against the project root",
     )
+    export.add_argument(
+        "--quantize",
+        default=None,
+        choices=("int8",),
+        help="re-encode the head weights at int8; shrinks the weight file, does not "
+        "make inference faster, and reports the decision agreement it measured",
+    )
     export.add_argument("--json", action="store_true")
     export.set_defaults(handler=_cmd_export)
 
@@ -612,12 +619,38 @@ def _cmd_export(args: argparse.Namespace) -> int:
         # Resolving against the project rather than the shell keeps 'jev -C proj
         # export' writing inside proj, which is where the operator expects it.
         output = os.path.join(paths.root, output)
-    report = export_bundle(paths, output=output, fmt=args.format)
+    scheme = None if args.quantize is None else "int8-symmetric"
+    report = export_bundle(paths, output=output, fmt=args.format, quantize=scheme)
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
     print(f"Exported {report['model_version']} to {report['directory']}")
     print("")
+    quantization = report.get("quantization")
+    if quantization:
+        print(f"Quantisation: {quantization['scheme']}")
+        print(
+            f"  weight file: {quantization['bytes_before']} -> "
+            f"{quantization['bytes_after']} bytes ({quantization['size_ratio']:.0%} of the "
+            "full-precision file)"
+        )
+        print(
+            f"  {quantization['parameters']} weights, scale {quantization['scale']}, "
+            f"max error {quantization['max_abs_error']}"
+        )
+        print("  inference is not faster: this build has no int8 kernel")
+        agreement = report.get("agreement") or {}
+        if agreement.get("examples"):
+            print(
+                f"  decisions agree on {agreement['agreement']:.1%} of "
+                f"{agreement['examples']} validation examples "
+                f"(accuracy {agreement['accuracy_delta']:+.3f})"
+            )
+            for line in agreement.get("disagreements", []):
+                print(f"    {line}")
+        elif agreement.get("note"):
+            print(f"  {agreement['note']}")
+        print("")
     print("Verified artefacts:")
     for item in report["artifacts"]:
         state = "ok" if item["ok"] else f"FAILED ({item['problem']})"

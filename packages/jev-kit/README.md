@@ -18,7 +18,7 @@ local REST API, a Python SDK and an acceptance-test runner.
 | `calculations`  | deterministic dependency-tracked arithmetic                  |
 | `policies`      | governance precedence and mandatory constraints              |
 | `inference`     | engine, batching, structured responses                       |
-| `export`        | model bundles, manifest hashing, verification                |
+| `export`        | model bundles, manifest hashing, verification, int8 weights  |
 | `config`        | the `jev.yaml` project contract and training profiles         |
 | `api`           | local REST API with typed errors and metrics                 |
 | `monitoring`    | drift detection over decisions, never over request text       |

@@ -10,14 +10,19 @@ refused rather than half-handled.
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
+from jev_kit.cli.main import main
+from jev_kit.cli.paths import ProjectPaths
 from jev_kit.decision_head.model import DecisionHead, HeadError
-from jev_kit.export.quantize import (
+from jev_kit.export import (
     QuantizationError,
     dequantize_weights,
+    quantize_bundle,
     quantize_weights,
+    verify_bundle,
 )
 from jev_kit.export.quantize import decision_agreement
 
@@ -112,6 +117,120 @@ def test_a_quantised_head_in_an_unknown_scheme_is_refused(tmp_path):
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(HeadError, match="int8-symmetric"):
         DecisionHead.load(str(path))
+
+
+# -- the bundle -----------------------------------------------------------
+@pytest.fixture()
+def exported(tmp_path, monkeypatch):
+    """A real project, trained and exported by the CLI."""
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "claims"]) == 0
+    rows = []
+    phrases = {
+        "FRAUD": ["my card was stolen", "unrecognised transaction", "card used overseas"],
+        "PAYMENTS": ["payment declined", "transfer not arrived", "refund missing"],
+        "SUPPORT": ["reset my password", "app crashes on login", "statements missing"],
+    }
+    for label, items in phrases.items():
+        for index in range(20):
+            rows.append({"question": f"{items[index % 3]} (ref {index})", "label": label})
+    dataset = tmp_path / "claims.csv"
+    with open(dataset, "w", newline="", encoding="utf-8") as handle:
+        import csv as _csv
+
+        writer = _csv.DictWriter(handle, fieldnames=["question", "label"])
+        writer.writeheader()
+        writer.writerows(rows)
+    paths = ProjectPaths(str(tmp_path / "claims"))
+    assert main(["-C", paths.root, "data", "import", str(dataset)]) == 0
+    assert main(["-C", paths.root, "data", "split"]) == 0
+    assert main(["-C", paths.root, "train", "--epochs", "2"]) == 0
+    assert main(["-C", paths.root, "export", "--output", "dist"]) == 0
+    return paths
+
+
+def test_quantising_a_bundle_keeps_it_verifiable(exported):
+    directory = os.path.join(exported.root, "dist")
+    before = verify_bundle(directory)
+    assert before.ok
+
+    report = quantize_bundle(directory)
+    after = verify_bundle(directory)
+    assert after.ok and after.manifest_hash_ok
+    assert report["scheme"] == "int8-symmetric"
+    assert report["parameters"] > 0
+    assert report["bytes_after"] < report["bytes_before"]
+    assert report["faster_inference"] is False
+
+
+def test_the_quantised_bundle_is_a_different_artefact(exported):
+    directory = os.path.join(exported.root, "dist")
+    report = quantize_bundle(directory)
+    manifest = json.loads(
+        open(os.path.join(directory, "model_manifest.json"), encoding="utf-8").read()
+    )
+    assert report["model_version"] == manifest["model_version"]
+    assert manifest["model_version"].endswith("-int8")
+    assert manifest["quantization"]["scheme"] == "int8-symmetric"
+    assert "quantization.json" in manifest["artifacts"]
+
+
+def test_quantising_twice_is_refused(exported):
+    directory = os.path.join(exported.root, "dist")
+    quantize_bundle(directory)
+    with pytest.raises(Exception, match="already quantised"):
+        quantize_bundle(directory)
+
+
+def test_a_tampered_bundle_is_not_quantised(exported):
+    directory = os.path.join(exported.root, "dist")
+    head = os.path.join(directory, "head.json")
+    with open(head, "a", encoding="utf-8") as handle:
+        handle.write(" ")
+    with pytest.raises(Exception, match="does not verify"):
+        quantize_bundle(directory)
+
+
+def test_the_cli_reports_what_the_quantisation_cost(exported, capsys):
+    capsys.readouterr()
+    assert main(["-C", exported.root, "export", "--output", "dist8", "--quantize", "int8"]) == 0
+    out = capsys.readouterr().out
+    assert "int8-symmetric" in out
+    assert "inference is not faster" in out
+    assert "validation examples" in out
+
+
+def test_the_cli_export_report_carries_the_measurements(exported):
+    destination = os.path.join(exported.root, "dist8")
+    assert main(["-C", exported.root, "export", "--output", "dist8", "--quantize", "int8"]) == 0
+    report = json.loads(open(os.path.join(destination, "export_report.json"), encoding="utf-8").read())
+    assert report["quantization"]["scheme"] == "int8-symmetric"
+    assert report["quantization"]["bytes_after"] < report["quantization"]["bytes_before"]
+    agreement = report["agreement"]
+    assert agreement["examples"] > 0
+    assert 0.0 <= agreement["agreement"] <= 1.0
+    # on separable synthetic data, quantisation must not change a decision
+    assert agreement["agreement"] == 1.0
+
+
+def test_a_plain_export_reports_no_quantisation(exported):
+    destination = os.path.join(exported.root, "plain")
+    assert main(["-C", exported.root, "export", "--output", "plain"]) == 0
+    report = json.loads(open(os.path.join(destination, "export_report.json"), encoding="utf-8").read())
+    assert report["quantization"] is None
+    assert report["agreement"] is None
+
+
+def test_serving_a_quantised_bundle_says_so(exported):
+    from jev_kit.api import DecisionApi
+
+    assert main(["-C", exported.root, "export", "--output", "dist8", "--quantize", "int8"]) == 0
+    api = DecisionApi.from_bundle(os.path.join(exported.root, "dist8"))
+    payload = json.loads(api.handle("GET", "/v1/models").body())
+    assert payload["model_version"].endswith("-int8")
+    assert payload["head"]["quantization"]["scheme"] == "int8-symmetric"
+    assert any("no int8 kernel" in note for note in payload["limitations"])
 
 
 # -- the agreement measurement -------------------------------------------

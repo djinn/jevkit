@@ -500,6 +500,7 @@ class DecisionApi:
                 "parameters": head.n_parameters,
                 "trained_examples": head.trained_examples,
                 "version": head.version,
+                "quantization": dict(head.quantization) if head.quantization else None,
             },
             "calibration": self.engine.calibration.to_dict(),
             "limitations": _limitations(self.engine),
@@ -599,6 +600,11 @@ def _limitations(engine: DecisionEngine) -> list[str]:
         notes.append("calibration was not fitted; confidence is raw model output")
     if engine.calibration.abstention_threshold <= 0.0:
         notes.append("abstention is disabled for this model")
+    if engine.head.quantization:
+        notes.append(
+            "head weights are stored at int8 and dequantised on load: the weights are approximate "
+            "and inference is not faster, because this build has no int8 kernel"
+        )
     if engine.knowledge is None:
         notes.append("no compiled knowledge is attached; decisions are model-only")
     else:

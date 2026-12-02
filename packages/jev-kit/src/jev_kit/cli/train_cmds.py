@@ -35,7 +35,15 @@ from ..config import ProjectConfig, resolve_profile, train_config
 from ..decision_head.features import CandidateFeatureSpace
 from ..decision_head.model import DecisionHead
 from ..evaluation import evaluate_responses
-from ..export.bundle import load_bundle, make_model_version, verify_bundle, write_bundle
+from ..export.bundle import (
+    BundleError,
+    load_bundle,
+    make_model_version,
+    quantize_bundle,
+    verify_bundle,
+    write_bundle,
+)
+from ..export.quantize import QuantizationError
 from ..inference.engine import DecisionEngine
 from ..training.dataset import closed_label_set, encode_examples
 from ..training.trainer import (
@@ -315,11 +323,12 @@ def export_bundle(
     *,
     output: str,
     fmt: str = "bundle",
+    quantize: str | None = None,
 ) -> dict[str, Any]:
     if fmt != "bundle":
         raise TrainingCommandError(
             f"unsupported export format {fmt!r}; version 1 exports 'bundle' "
-            "(ONNX and quantized exports are JEV-025)"
+            "(an ONNX graph is JEV-025 and not implemented)"
         )
     if not os.path.isdir(paths.model_dir):
         raise TrainingCommandError(f"no model at {paths.model_dir}; run 'jev train' first")
@@ -339,9 +348,22 @@ def export_bundle(
         shutil.rmtree(destination)
     shutil.copytree(paths.model_dir, destination)
 
+    first = verify_bundle(destination)
+    if not first.ok:
+        raise TrainingCommandError(f"the copy at {destination} failed verification")
+
+    quantization: dict[str, Any] | None = None
+    agreement: dict[str, Any] | None = None
+    if quantize is not None:
+        try:
+            quantization = quantize_bundle(destination, scheme=quantize)
+        except (BundleError, QuantizationError) as exc:
+            raise TrainingCommandError(str(exc)) from exc
+        agreement = _quantization_agreement(paths, destination)
+
     report = verify_bundle(destination)
     if not report.ok:
-        raise TrainingCommandError(f"the copy at {destination} failed verification")
+        raise TrainingCommandError(f"{destination} failed verification after quantisation")
     with open(os.path.join(destination, "export_report.json"), "w", encoding="utf-8") as handle:
         json.dump(
             {
@@ -350,13 +372,49 @@ def export_bundle(
                 "format": fmt,
                 "verified": report.ok,
                 "artifacts": [status.to_dict() for status in report.artifacts],
+                "quantization": quantization,
+                "agreement": agreement,
             },
             handle,
             indent=2,
             sort_keys=True,
         )
         handle.write("\n")
-    return report.to_dict()
+    payload = report.to_dict()
+    payload["quantization"] = quantization
+    payload["agreement"] = agreement
+    return payload
+
+
+def _quantization_agreement(paths: ProjectPaths, quantized: str) -> dict[str, Any]:
+    """How the quantised bundle decides compared with the full-precision one.
+
+    Measured on the validation split when the project has one, because that is the
+    data the model was tuned against and the split whose loss the operator already
+    accepted. The test split stays untouched: it is the number the release gate
+    reports, and spending it on an export check would leak it into a decision.
+    """
+
+    from jev_kit.export.quantize import decision_agreement
+
+    split = "validation"
+    if not os.path.exists(paths.split(split)):
+        return {
+            "examples": 0,
+            "note": "no validation split, so the decision comparison was not run",
+        }
+    try:
+        from .data_cmds import require_bench
+
+        io, _, _ = require_bench()
+        examples = io.read_jsonl(paths.split(split))
+        source = DecisionEngine.from_bundle(paths.model_dir)
+        target = DecisionEngine.from_bundle(quantized)
+    except Exception as exc:  # noqa: BLE001 - reported, not swallowed
+        return {"examples": 0, "note": f"the comparison could not run: {exc}"}
+    return decision_agreement(
+        source, target, examples, known_labels=_known_labels(paths.model_dir)
+    )
 
 
 def _known_labels(directory: str) -> tuple[str, ...]:

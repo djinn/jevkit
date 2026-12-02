@@ -41,8 +41,10 @@ ENCODER_ARTEFACT = "encoder.json"
 CALIBRATION_ARTEFACT = "calibration.json"
 SCHEMA_ARTEFACT = "decision_schema.json"
 AUDIT_ARTEFACT = "audit_report.json"
+QUANTIZATION_ARTEFACT = "quantization.json"
 KNOWLEDGE_DIR = "knowledge"
 BUNDLE_SCHEMA_VERSION = 1
+QUANTIZED_SUFFIX = "-int8"
 
 
 class BundleError(RuntimeError):
@@ -204,6 +206,94 @@ def write_bundle(
     # the manifest goes last: a partial export has no manifest and fails to load
     _write_json(os.path.join(directory, MODEL_MANIFEST), manifest)
     return manifest
+
+
+
+def quantize_bundle(directory: str, *, scheme: str = "int8-symmetric") -> dict[str, Any]:
+    """Re-encode a written bundle's head at int8 and return the quantisation report.
+
+    Done as a second pass over a bundle that already verifies, rather than as an
+    option inside :func:`write_bundle`, because it must be possible to say that
+    the full-precision bundle was sound *before* the lossy step: the digests are
+    checked first, then rewritten with the quantised head.
+
+    The model version gains a suffix. Two artefacts of the same weights at
+    different precisions are not the same artefact, and a leaderboard row that
+    cannot say which one it measured is a row that cannot be compared.
+    """
+
+    from .quantize import QuantizationReport, dequantize_weights, quantize_weights
+
+    manifest_path = os.path.join(directory, MODEL_MANIFEST)
+    if not os.path.exists(manifest_path):
+        raise BundleError(f"no {MODEL_MANIFEST} in {directory!r}")
+    report = verify_bundle(directory)
+    if not report.ok:
+        raise BundleIntegrityError(
+            "refusing to quantise a bundle that does not verify: "
+            + "; ".join(
+                f"{item.name}: {item.problem or 'ok'}" for item in report.artifacts if not item.ok
+            )
+        )
+
+    manifest = _read_json(manifest_path)
+    if manifest.get("quantization"):
+        raise BundleError(
+            f"{directory!r} is already quantised; quantising twice compounds the error and "
+            "hides it inside a smaller file"
+        )
+
+    head_path = os.path.join(directory, HEAD_ARTEFACT)
+    if not os.path.exists(head_path):
+        raise BundleError(f"{directory!r} has no {HEAD_ARTEFACT} to quantise")
+    bytes_before = os.path.getsize(head_path)
+    head = DecisionHead.load(head_path)
+    codes, scale, stats = quantize_weights(head.weights, scheme=scheme)
+
+    head.weights = dequantize_weights(codes, scale)
+    head.quantization = {"scheme": scheme, "scale": scale, "zero_point": 0}
+    head.save(head_path)
+    bytes_after = os.path.getsize(head_path)
+
+    quantization = QuantizationReport(
+        scheme=scheme,
+        scale=scale,
+        zero_point=0,
+        parameters=len(codes),
+        max_abs_weight=stats["max_abs_weight"],
+        max_abs_error=stats["max_abs_error"],
+        mean_abs_error=stats["mean_abs_error"],
+        bytes_before=bytes_before,
+        bytes_after=bytes_after,
+    )
+    _write_json(os.path.join(directory, QUANTIZATION_ARTEFACT), quantization.to_dict())
+
+    previous_version = str(manifest.get("model_version", "jev-unknown"))
+    if not previous_version.endswith(QUANTIZED_SUFFIX):
+        manifest["model_version"] = previous_version + QUANTIZED_SUFFIX
+    manifest["quantization"] = {
+        "format": quantization.to_dict()["format"],
+        "scheme": scheme,
+        "scale": scale,
+        "artefact": QUANTIZATION_ARTEFACT,
+        "size_ratio": quantization.ratio,
+        "faster_inference": False,
+    }
+    artifacts = dict(manifest.get("artifacts") or {})
+    for name in (HEAD_ARTEFACT, QUANTIZATION_ARTEFACT):
+        path = os.path.join(directory, name)
+        artifacts[name] = {"sha256": sha256_file(path), "bytes": os.path.getsize(path)}
+    manifest["artifacts"] = dict(sorted(artifacts.items()))
+    manifest["manifest_hash"] = _manifest_digest(manifest)
+    _write_json(manifest_path, manifest)
+
+    verified = verify_bundle(directory)
+    if not verified.ok:  # pragma: no cover - only reachable on a disk error
+        raise BundleIntegrityError("the quantised bundle does not verify")
+    return quantization.to_dict() | {
+        "model_version": manifest["model_version"],
+        "previous_model_version": previous_version,
+    }
 
 
 def build_encoder(directory: str, manifest: dict[str, Any]) -> Encoder:

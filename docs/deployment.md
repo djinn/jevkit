@@ -197,6 +197,46 @@ Training progress is written by `jev train` to `artifacts/checkpoints/progress.j
 overrides it. The `age_seconds` gauge is how an operator distinguishes a run that
 is still working from one that finished yesterday.
 
+## Int8 export (JEV-025)
+
+```console
+$ jev export --output ./dist8 --quantize int8
+Exported jev-1.0-20261130120000-int8 to ./dist8
+
+Quantisation: int8-symmetric
+  weight file: 8395 -> 5366 bytes (64% of the full-precision file)
+  407 weights, scale 0.019026863701, max error 0.009448107548
+  inference is not faster: this build has no int8 kernel
+  decisions agree on 100.0% of 6 validation examples (accuracy +0.000)
+```
+
+Symmetric int8 (zero point 0) with one scale per tensor. The full-precision bundle
+is written and verified first; quantisation is a second pass over a bundle that
+already hashes, so the report can say the lossless artefact was sound before the
+lossy step ran.
+
+Three things it deliberately does not do:
+
+* **it does not claim a speedup.** A sparse dot product over int8 weights is the
+  same speed as one over floats unless the kernel is written for it, and there is
+  no such kernel here. The report says `faster_inference: false` and the console
+  output says so in words.
+* **it does not assume decisions are unchanged.** It loads both bundles and
+  decides every validation example with each, reporting the agreement rate and the
+  accuracy delta. On separable synthetic data the rate is 1.0; on a real workload
+  it is the number that decides whether the quantised artefact ships. The test
+  split is not used - that number belongs to the release gate.
+* **it does not keep the same version.** The model version gains `-int8`, because
+  two artefacts of the same weights at different precisions are different
+  artefacts and a leaderboard row that cannot say which one it measured cannot be
+  compared. `/v1/models` reports the scheme and adds a limitation saying the
+  weights are approximate.
+
+Quantising an already-quantised bundle is refused: the error compounds and hides
+inside a smaller file. An ONNX graph is JEV-025's other half and is not
+implemented; `jev export --format onnx` still refuses with the ticket number rather
+than writing a graph nobody here can execute.
+
 ## Offline proof
 
 `jev serve --offline` installs the socket guard for the process lifetime: loopback

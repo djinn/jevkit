@@ -47,7 +47,8 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
 | Leaderboard, Pareto front (§10.1) | Implemented; no verified suite to fill it | `tests/unit/bench/test_leaderboard.py` |
 | Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
-| Quantized / ONNX exports | Not implemented; `jev export --format onnx` refuses with the ticket | JEV-025 |
+| Int8 weight quantisation | Implemented; reports size, error and decision agreement, never a speedup | `tests/unit/kit/test_quantization.py` |
+| ONNX export | Not implemented; `jev export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
 
 ## What the numbers mean
