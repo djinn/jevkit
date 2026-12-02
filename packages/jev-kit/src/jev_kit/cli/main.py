@@ -301,6 +301,22 @@ def build_parser() -> argparse.ArgumentParser:
     m_drift.add_argument("--json", action="store_true")
     m_drift.set_defaults(handler=_cmd_monitor_drift)
 
+    shadow = subparsers.add_parser(
+        "shadow", help="decide one window with two models and compare them (SPECS.md §33)"
+    )
+    shadow.add_argument("--challenger", required=True, help="bundle directory of the candidate model")
+    shadow.add_argument(
+        "--champion", default=None, help="bundle directory of the incumbent (default: ./model)"
+    )
+    shadow.add_argument(
+        "--window",
+        required=True,
+        help="JSONL of requests; add a 'label' field to measure accuracy instead of agreement",
+    )
+    shadow.add_argument("--no-write", action="store_true", help="do not write artifacts/shadow.json")
+    shadow.add_argument("--json", action="store_true")
+    shadow.set_defaults(handler=_cmd_shadow)
+
     status = subparsers.add_parser("status", help="summarise the project state")
     status.add_argument("--json", action="store_true")
     status.set_defaults(handler=_cmd_status)
@@ -723,6 +739,23 @@ def _cmd_data_review(args: argparse.Namespace) -> int:
     if payload["queue_path"]:
         print("")
         print(f"Queue written to {payload['queue_path']}")
+    return 0
+
+
+def _cmd_shadow(args: argparse.Namespace) -> int:
+    from .shadow_cmds import ShadowCommandError, render_shadow, shadow_report
+
+    try:
+        report = shadow_report(
+            _paths(args),
+            champion=args.champion,
+            challenger=args.challenger,
+            window=args.window,
+            write=not args.no_write,
+        )
+    except ShadowCommandError as exc:
+        raise CliError(str(exc)) from exc
+    print(json.dumps(report, indent=2, sort_keys=True) if args.json else render_shadow(report))
     return 0
 
 

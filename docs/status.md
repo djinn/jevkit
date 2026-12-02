@@ -36,6 +36,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Streaming sessions (§19.3) | Implemented; all seven acceptance rows exercised | `tests/integration/test_streaming_acceptance.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
 | Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
+| Shadow evaluation (`jev shadow`, §33) | Implemented; offline champion-challenger on an exported window | `tests/unit/kit/test_shadow.py` |
 | Active learning (`jev data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
 | Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |

@@ -237,6 +237,53 @@ inside a smaller file. An ONNX graph is JEV-025's other half and is not
 implemented; `jev export --format onnx` still refuses with the ticket number rather
 than writing a graph nobody here can execute.
 
+## Shadow evaluation (SPECS.md §33)
+
+```console
+$ jev shadow --challenger ./dist8 --window window.jsonl
+Shadow: jev-1.0-20261130120000 vs jev-1.0-20261130120000-int8
+40 requests compared (0 skipped, 40 labelled)
+
+Agreement: 100.0%   decisions changed: 0
+Accuracy: champion 31/40, challenger 31/40 (+0.000)
+Decisions won by the challenger: 0, lost: 0
+
+Recommendation: investigate
+  - the two models traded decisions without a clear winner on this window; ...
+```
+
+The champion is `./model` unless `--champion` names another bundle. Both models
+answer every request in the window; nothing is served from the challenger and
+nothing is promoted. That is what shadow means here - a measurement, not a traffic
+split.
+
+Four things the report deliberately does not do:
+
+* **it does not report latency.** Both models run sequentially in one process, so a
+  difference between their timings would measure the order of execution and the
+  state of the caches. `jev evaluate` and the leaderboard measure latency, on named
+  hardware.
+* **it does not treat agreement as quality.** A window without labels gets
+  agreement and class transitions; a challenger that changes every decision and is
+  right more often looks identical to one that is wrong more often until a label
+  says which. `accuracy_delta`, decisions won and decisions lost are reported when
+  the window carries labels.
+* **it does not recommend on a small window.** Below 30 labelled requests the
+  recommendation is `insufficient_evidence`, the same floor the drift module uses.
+  The counts are still printed.
+* **it does not compare a bundle with a copy of itself.** Identical head weights,
+  calibration and encoder are refused rather than reported as 100% agreement,
+  which would be a fact about the copy.
+
+The promotion rule is written down in `shadow_cmds._recommend`: a clean record
+(challenger wins at least one, loses none, positive accuracy delta, 30+ labelled
+requests) reads `consider_promotion`; a deficit reads `no_action`; a trade reads
+`investigate`. Even `consider_promotion` is a suggestion - serving the challenger
+is `jev serve --model ./dist8`, and rolling back is `jev serve --model ./dist`.
+
+The report holds counts and transitions, never request text, and lands in
+`artifacts/shadow.json`.
+
 ## Offline proof
 
 `jev serve --offline` installs the socket guard for the process lifetime: loopback

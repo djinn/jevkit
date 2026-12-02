@@ -138,6 +138,7 @@ claims/
 | Can compiled knowledge move a decision? | `jev knowledge gate` | [deployment](deployment.md) |
 | What is this deployment doing right now? | `GET /v1/metrics` | [deployment](deployment.md#metrics-specsmd-32) |
 | Can the model ship smaller? | `jev export --quantize int8 --output ./dist8` | [deployment](deployment.md#int8-export-jev-025) |
+| Is the new model better than the one serving? | `jev shadow --challenger ./dist2 --window window.jsonl` | [deployment](deployment.md#shadow-evaluation-specsmd-33) |
 | Which model should we run? | `jev-bench leaderboard --report ...` | [benchmarking](benchmarking.md) |
 
 Each of those answers a question the product can actually measure, and each says
