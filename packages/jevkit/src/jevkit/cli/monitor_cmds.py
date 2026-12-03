@@ -24,6 +24,7 @@ from typing import Any
 
 from jevkit_contracts.decision import DecisionRequest
 
+from ..export.bundle import read_known_labels
 from ..inference.engine import DecisionEngine
 from ..monitoring import Thresholds, compare_windows, observe
 from .paths import ProjectPaths
@@ -74,7 +75,7 @@ def drift_report(
         raise DriftCommandError(f"no model at {paths.model_dir}; drift is measured against a deployment")
 
     engine = DecisionEngine.from_bundle(paths.model_dir)
-    label_set = _known_labels(paths.model_dir)
+    label_set = read_known_labels(paths.model_dir)
 
     reference_path = paths.split(reference_split)
     if not os.path.exists(reference_path):
@@ -195,10 +196,3 @@ def _split_requests(path: str) -> list[Request]:
     return requests
 
 
-def _known_labels(directory: str) -> tuple[str, ...]:
-    path = os.path.join(directory, "decision_schema.json")
-    if not os.path.exists(path):
-        return ()
-    with open(path, encoding="utf-8") as handle:
-        payload = json.load(handle)
-    return tuple(payload.get("known_labels", ()))

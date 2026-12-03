@@ -23,6 +23,7 @@ from typing import Any
 
 from jevkit_contracts.manifest import sha256_file
 
+from ..export.bundle import read_known_labels
 from .paths import SPLIT_NAMES, ProjectPaths
 
 __all__ = [
@@ -274,7 +275,7 @@ def recommend_labels(
         raise ReviewCommandError(str(exc)) from exc
 
     engine = DecisionEngine.from_bundle(paths.model_dir)
-    known = _known_labels(paths.model_dir)
+    known = read_known_labels(paths.model_dir)
     rows: list[tuple[str, str, str | None, float | None]] = []
     skipped = 0
     for request in requests:
@@ -338,14 +339,6 @@ def recommend_labels(
                 )
         payload["queue_path"] = os.path.abspath(destination)
     return payload
-
-
-def _known_labels(directory: str) -> tuple[str, ...]:
-    path = os.path.join(directory, "decision_schema.json")
-    if not os.path.exists(path):
-        return ()
-    with open(path, encoding="utf-8") as handle:
-        return tuple(json.load(handle).get("known_labels", ()))
 
 
 def _training_support(paths: ProjectPaths) -> dict[str, int]:

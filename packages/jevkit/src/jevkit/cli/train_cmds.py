@@ -40,6 +40,7 @@ from ..export.bundle import (
     load_bundle,
     make_model_version,
     quantize_bundle,
+    read_known_labels,
     verify_bundle,
     write_bundle,
 )
@@ -274,7 +275,7 @@ def evaluate_split(
             f"no model at {directory}; run 'jevkit train' first"
         )
     engine = DecisionEngine.from_bundle(directory)
-    known = _known_labels(directory)
+    known = read_known_labels(directory)
 
     from .data_cmds import require_bench  # noqa: PLC0415 - optional dependency
 
@@ -413,17 +414,8 @@ def _quantization_agreement(paths: ProjectPaths, quantized: str) -> dict[str, An
     except Exception as exc:  # noqa: BLE001 - reported, not swallowed
         return {"examples": 0, "note": f"the comparison could not run: {exc}"}
     return decision_agreement(
-        source, target, examples, known_labels=_known_labels(paths.model_dir)
+        source, target, examples, known_labels=read_known_labels(paths.model_dir)
     )
-
-
-def _known_labels(directory: str) -> tuple[str, ...]:
-    path = os.path.join(directory, "decision_schema.json")
-    if not os.path.exists(path):
-        return ()
-    with open(path, encoding="utf-8") as handle:
-        payload = json.load(handle)
-    return tuple(payload.get("known_labels", ()))
 
 
 def _dataset_manifest_digest(paths: ProjectPaths) -> str | None:

@@ -36,6 +36,7 @@ from typing import Any
 from jevkit_contracts.decision import DecisionRequest
 from jevkit_contracts.manifest import sha256_file
 
+from ..export.bundle import read_known_labels
 from ..inference.engine import DecisionEngine
 from .paths import ProjectPaths
 from .window import Request, WindowError, read_window
@@ -269,8 +270,8 @@ def shadow_report(
         left,
         right,
         requests,
-        champion_labels=_known_labels(champion_dir),
-        challenger_labels=_known_labels(challenger),
+        champion_labels=read_known_labels(champion_dir),
+        challenger_labels=read_known_labels(challenger),
     )
     payload = report.to_dict()
     payload.update(
@@ -374,11 +375,3 @@ def _identical_weights(left: str, right: str) -> str | None:
         "about either model"
     )
 
-
-def _known_labels(directory: str) -> tuple[str, ...]:
-    path = os.path.join(directory, "decision_schema.json")
-    if not os.path.exists(path):
-        return ()
-    with open(path, encoding="utf-8") as handle:
-        payload = json.load(handle)
-    return tuple(payload.get("known_labels", ()))

@@ -116,6 +116,25 @@ class VerificationReport:
         }
 
 
+def read_known_labels(directory: str) -> tuple[str, ...]:
+    """The labels a bundle says it was trained on.
+
+    One reader for this list, because the shadow comparison, the quantisation
+    agreement check and the SystemOne surface all have to agree about which
+    labels exist, and three copies of ``json.load`` are three chances for them
+    not to. An absent file returns ``()``: "no bundle here" and "a bundle that
+    records no labels" are the same answer to this question - there are no
+    labels - and the callers that need to tell those apart check for the file.
+    """
+
+    path = os.path.join(directory, SCHEMA_ARTEFACT)
+    if not os.path.exists(path):
+        return ()
+    with open(path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    return tuple(str(label) for label in payload.get("known_labels") or ())
+
+
 def make_model_version(*, prefix: str = "jevkit", when: datetime | None = None) -> str:
     stamp = (when or datetime.now(timezone.utc)).strftime("%Y%m%d%H%M%S")
     return f"{prefix}-1.0-{stamp}"

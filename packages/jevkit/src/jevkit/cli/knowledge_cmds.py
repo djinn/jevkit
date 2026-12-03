@@ -625,9 +625,9 @@ def fit_knowledge_gate(
     """
 
     from ..compiler import GateConfig, GateRow, fit_gate_rows
+    from ..export.bundle import read_known_labels
     from ..inference.engine import DecisionEngine
     from ..training.dataset import encode_request
-    from .train_cmds import _known_labels
 
     _require_experimental(config, allow_experimental)
     if split not in SPLIT_NAMES:
@@ -659,7 +659,7 @@ def fit_knowledge_gate(
     engine = DecisionEngine.from_bundle(paths.model_dir)
     artifact = store.active()
     provider = CompiledKnowledgeProvider(artifact=artifact, encoder=engine.encoder)
-    known = _known_labels(paths.model_dir)
+    known = read_known_labels(paths.model_dir)
 
     rows: list[Any] = []
     skipped: list[str] = []
