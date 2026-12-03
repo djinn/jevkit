@@ -1,4 +1,11 @@
 PY ?= python3
+PATHSEP := :
+
+# Same source layout the test suite uses (pythonpath in pyproject.toml), so that
+# `make doctor` works in a checkout that was never `pip install`ed. An installed
+# jev-kit is found either way; this only adds the paths in front of it.
+SRC_PATHS := packages/jev-contracts/src:packages/jev-bench/src:packages/jev-kit/src
+export PYTHONPATH := $(SRC_PATHS)$(if $(PYTHONPATH),$(PATHSEP)$(PYTHONPATH),)
 
 .PHONY: help test unit integration security regression acceptance lint doctor clean
 
