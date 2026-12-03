@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts.records import DecisionExample
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
-from jev_kit.decision_head.features import FeatureSpaceConfig
-from jev_kit.training.dataset import encode_examples, encode_request
-from jev_kit.training.metrics import accuracy, class_counts, inverse_frequency_weights, macro_f1
-from jev_kit.training.trainer import (
+from jevkit_contracts.records import DecisionExample
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.decision_head import CandidateFeatureSpace, DecisionHead
+from jevkit.decision_head.features import FeatureSpaceConfig
+from jevkit.training.dataset import encode_examples, encode_request
+from jevkit.training.metrics import accuracy, class_counts, inverse_frequency_weights, macro_f1
+from jevkit.training.trainer import (
     TrainConfig,
     TrainingError,
     latest_checkpoint,
@@ -164,7 +164,7 @@ def test_checkpoint_is_written_and_resumes() -> None:
 
 
 def test_training_records_progress_beside_its_checkpoints(tmp_path) -> None:
-    from jev_kit.training.progress import read_training_progress
+    from jevkit.training.progress import read_training_progress
 
     encoder, head = _setup()
     examples = _examples()
@@ -199,7 +199,7 @@ def test_training_records_progress_beside_its_checkpoints(tmp_path) -> None:
 
 
 def test_no_checkpoint_directory_means_no_progress_file(tmp_path) -> None:
-    from jev_kit.training.progress import PROGRESS_FILENAME
+    from jevkit.training.progress import PROGRESS_FILENAME
 
     encoder, head = _setup()
     train = encode_examples(_examples(), encoder, head.feature_space)

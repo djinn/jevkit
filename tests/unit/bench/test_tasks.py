@@ -13,15 +13,15 @@ import os
 
 import pytest
 
-from jev_bench.cli import main
-from jev_bench.datasets.tasks import (
+from jevkit_bench.cli import main
+from jevkit_bench.datasets.tasks import (
     LANGUAGE_TAG,
     TASK_FORMAT,
     TaskError,
     load_task,
     load_tasks,
 )
-from jev_bench.leaderboard import TRACKS
+from jevkit_bench.leaderboard import TRACKS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TREE = os.path.join(ROOT, "benchmarks")
@@ -141,8 +141,8 @@ def test_a_task_must_name_a_measure(tmp_path) -> None:
 
 
 def test_a_wrong_format_is_refused(tmp_path) -> None:
-    path = _write(tmp_path, _task(format="jev-task/2"))
-    with pytest.raises(TaskError, match="is not a jev-task/1"):
+    path = _write(tmp_path, _task(format="jevkit-task/2"))
+    with pytest.raises(TaskError, match="is not a jevkit-task/1"):
         load_task(path)
 
 

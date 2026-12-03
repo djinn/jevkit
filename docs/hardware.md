@@ -1,13 +1,13 @@
 # Hardware
 
-`jev doctor` answers three questions: can this machine run the product, what will
+`jevkit doctor` answers three questions: can this machine run the product, what will
 it be slow at, and what is it not able to tell.
 
 ## What the diagnostics report
 
 ```
-jev doctor            # human-readable
-jev doctor --json     # same numbers, for a fleet inventory
+jevkit doctor            # human-readable
+jevkit doctor --json     # same numbers, for a fleet inventory
 ```
 
 The report covers platform, Python, RAM, accelerator, dtype, estimated memory,
@@ -25,7 +25,7 @@ Accelerator: CPU
 Accelerator detail: torch is not installed
 ```
 
-**Estimated memory.** Stays `Pending workload analysis (jev train reports
+**Estimated memory.** Stays `Pending workload analysis (jevkit train reports
 measured peak RSS)` until training has actually measured something. There is no
 formula that turns a model size into a peak-RSS figure honestly; a wrong estimate
 is what makes an operator size a machine wrongly.
@@ -84,8 +84,8 @@ The status is one of three words:
   machine, or a machine with no accelerator, lands here; so does every CPU-only
   laptop, because the 200 ms CPU P95 target is the harder one.
 * `NOT_READY` - a blocker: Python older than the floor, less than 8 GB of RAM, or
-  less than the minimum free disk. `jev quickstart` stops at step 1 and reports
+  less than the minimum free disk. `jevkit quickstart` stops at step 1 and reports
   which requirement failed.
 
-`jev doctor` exits non-zero only for `NOT_READY`. A machine that is merely slow
+`jevkit doctor` exits non-zero only for `NOT_READY`. A machine that is merely slow
 still runs: a slow answer is a measurement, a crashed one is not.

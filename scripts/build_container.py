@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the build context for a JEV container image and build it.
+"""Assemble the build context for a Jevkit container image and build it.
 
 The image itself is thin (``containers/cpu/Dockerfile``): what makes it work is the
 context, which must contain the three package source trees, the entrypoint, and -
@@ -32,10 +32,10 @@ from typing import Any, Sequence
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PRODUCTS = {
-    "kit": {"distribution": "jev-kit", "packages": ("jev-contracts", "jev-bench", "jev-kit")},
+    "kit": {"distribution": "jevkit", "packages": ("jevkit-contracts", "jevkit-bench", "jevkit")},
     # Bench does not import Kit at runtime (SPECS.md §40), so its image carries
     # the contracts it does need and nothing else from Kit.
-    "bench": {"distribution": "jev-bench", "packages": ("jev-contracts", "jev-bench")},
+    "bench": {"distribution": "jevkit-bench", "packages": ("jevkit-contracts", "jevkit-bench")},
 }
 
 AVAILABLE_VARIANTS = ("cpu",)
@@ -47,7 +47,7 @@ REFUSED_VARIANTS = {
 }
 
 CONTEXT_MARKER = "container-context.json"
-CONTEXT_FORMAT = "jev-container-context/1"
+CONTEXT_FORMAT = "jevkit-container-context/1"
 IGNORED_DIRECTORIES = {"__pycache__", ".pytest_cache", ".mypy_cache"}
 IGNORED_SUFFIXES = (".pyc", ".pyo")
 
@@ -59,7 +59,7 @@ class ContainerBuildError(RuntimeError):
 def _bootstrap_source_checkout() -> None:
     """Allow running from a checkout without installing the packages."""
 
-    for package in ("jev-contracts", "jev-bench", "jev-kit"):
+    for package in ("jevkit-contracts", "jevkit-bench", "jevkit"):
         candidate = os.path.join(HERE, "packages", package, "src")
         if os.path.isdir(candidate) and candidate not in sys.path:
             sys.path.insert(0, candidate)
@@ -118,7 +118,7 @@ def _bundle_contents(bundle: str | None) -> dict[str, Any]:
 
     if bundle is None:
         return {"supplied": False, "verified": False, "models": 0, "wheels": 0, "notes": []}
-    from jev_kit.export.offline import verify_offline_bundle
+    from jevkit.export.offline import verify_offline_bundle
 
     if not os.path.isdir(bundle):
         raise ContainerBuildError(f"no bundle directory at {bundle}")
@@ -155,7 +155,7 @@ def assemble_context(
             f"unknown product {product!r}; choose from {', '.join(sorted(PRODUCTS))}"
         )
     if variant in REFUSED_VARIANTS:
-        distribution = PRODUCTS.get(product, {}).get("distribution", f"jev-{product}")
+        distribution = PRODUCTS.get(product, {}).get("distribution", f"jevkit-{product}")
         raise ContainerBuildError(
             f"the {variant} variant of {distribution} is not available: {REFUSED_VARIANTS[variant]}"
         )
@@ -213,7 +213,7 @@ def build_command(*, product: str, variant: str, tag: str, context: str) -> list
         "--build-arg",
         f"PRODUCT={product}",
         "--build-arg",
-        f"JEV_VERSION={tag.rsplit(':', 1)[-1].rsplit('-', 1)[0]}",
+        f"JEVKIT_VERSION={tag.rsplit(':', 1)[-1].rsplit('-', 1)[0]}",
         "-t",
         tag,
         context,
@@ -224,12 +224,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     _bootstrap_source_checkout()
     parser = argparse.ArgumentParser(
         prog="build_container.py",
-        description="Assemble and build a JEV container image (SPECS.md §28)",
+        description="Assemble and build a Jevkit container image (SPECS.md §28)",
     )
     parser.add_argument("--product", choices=sorted(PRODUCTS), default="kit")
     parser.add_argument("--variant", default="cpu", help="cpu (cuda and rocm are unavailable)")
     parser.add_argument("--version", default="1.0", help="image version tag (default: 1.0)")
-    parser.add_argument("--tag", default=None, help="full image tag (default: jev-<product>:<version>-<variant>)")
+    parser.add_argument(
+        "--tag",
+        default=None,
+        help="full image tag (default: <distribution>:<version>-<variant>, "
+        "so 'jevkit:1.0-cpu' and 'jevkit-bench:1.0-cpu')",
+    )
     parser.add_argument(
         "--bundle", default=None, help="verified offline bundle whose models/ and wheels/ the image carries"
     )
@@ -238,7 +243,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    tag = args.tag or f"jev-{args.product}:{args.version}-{args.variant}"
+    # The image is named after the distribution it carries, not after the
+    # product key: 'jevkit:1.0-cpu' is the thing an operator pulls, and
+    # 'jevkit-kit:1.0-cpu' would be a second name for the same artefact.
+    tag = args.tag or f"{PRODUCTS[args.product]['distribution']}:{args.version}-{args.variant}"
     context = args.context or os.path.join(HERE, "build", f"container-{args.product}-{args.variant}")
 
     try:

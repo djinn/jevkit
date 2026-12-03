@@ -1,4 +1,4 @@
-"""``jev knowledge compile|status|diff|update|rollback`` (SPECS.md §20.5, §20.10).
+"""``jevkit knowledge compile|status|diff|update|rollback`` (SPECS.md §20.5, §20.10).
 
 What these tests protect:
 
@@ -18,9 +18,9 @@ import json
 import os
 
 
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
-from jev_kit.compiler import KnowledgeArtifact
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
+from jevkit.compiler import KnowledgeArtifact
 
 POLICY = (
     "The approval limit is A$15,000 for a standard claim.\n\n"
@@ -105,9 +105,9 @@ def test_enabling_knowledge_in_the_configuration_removes_the_flag(tmp_path):
     project = _project(tmp_path)
     source = _sources(tmp_path / "policies")
 
-    from jev_kit.config import load_config, save_config
+    from jevkit.config import load_config, save_config
     from dataclasses import replace
-    from jev_kit.config import KnowledgeSection
+    from jevkit.config import KnowledgeSection
 
     config = load_config(project.config)
     save_config(replace(config, knowledge=KnowledgeSection(enabled=True)), project.config)
@@ -341,7 +341,7 @@ def test_update_requires_a_compiled_version_first(tmp_path, capsys):
     assert (
         main(["-C", project.root, "knowledge", "update", "--file", update, "--experimental"]) == 1
     )
-    assert "jev knowledge compile" in capsys.readouterr().err
+    assert "jevkit knowledge compile" in capsys.readouterr().err
 
 
 # -- diff ------------------------------------------------------------------
@@ -493,7 +493,7 @@ def test_the_gate_needs_a_trained_model(tmp_path, capsys):
     assert main(["-C", project.root, "knowledge", "gate", "--experimental"]) == 1
     err = capsys.readouterr().err
     assert "no model at" in err
-    assert "jev train" in err
+    assert "jevkit train" in err
 
 
 def test_fitting_the_gate_records_scales_against_the_artifact_version(tmp_path):
@@ -507,7 +507,7 @@ def test_fitting_the_gate_records_scales_against_the_artifact_version(tmp_path):
     assert os.path.exists(report["gate_file"])
     with open(report["gate_file"], encoding="utf-8") as handle:
         stored = json.load(handle)
-    assert stored["format"] == "jev-knowledge-gate/1"
+    assert stored["format"] == "jevkit-knowledge-gate/1"
     assert stored["artifact_version"] == 1
     assert stored["split"] == "validation"
     assert set(stored["scales"]) == set(report["scales"])
@@ -525,7 +525,7 @@ def test_fitting_cannot_make_the_split_worse_than_the_model_alone(tmp_path):
 
 
 def test_the_fitted_gate_is_what_serving_loads(tmp_path):
-    from jev_kit.compiler import CompiledKnowledgeProvider, KnowledgeStore
+    from jevkit.compiler import CompiledKnowledgeProvider, KnowledgeStore
 
     project = _ready(tmp_path)
     report = _json(project, "knowledge", "gate", "--experimental")
@@ -548,9 +548,9 @@ def test_the_fitted_gate_is_what_serving_loads(tmp_path):
 def test_serving_attaches_the_fitted_gate_not_just_the_artifact(tmp_path):
     """The gate is only worth fitting if the server reads it back."""
 
-    from jev_kit.api.app import _knowledge_provider
-    from jev_kit.api.config import ApiConfig
-    from jev_kit.inference.engine import DecisionEngine
+    from jevkit.api.app import _knowledge_provider
+    from jevkit.api.config import ApiConfig
+    from jevkit.inference.engine import DecisionEngine
 
     project = _ready(tmp_path)
     report = _json(project, "knowledge", "gate", "--experimental")
@@ -571,7 +571,7 @@ def test_serving_attaches_the_fitted_gate_not_just_the_artifact(tmp_path):
 def test_a_gate_fitted_for_an_earlier_version_is_not_applied(tmp_path):
     """Scales describe one table; carrying them to another would be a silent lie."""
 
-    from jev_kit.compiler import KnowledgeStore
+    from jevkit.compiler import KnowledgeStore
 
     project = _ready(tmp_path)
     _json(project, "knowledge", "gate", "--experimental")
@@ -587,7 +587,7 @@ def test_a_gate_fitted_for_an_earlier_version_is_not_applied(tmp_path):
 
 
 def test_a_corrupt_gate_is_reported_and_not_applied(tmp_path):
-    from jev_kit.compiler import KnowledgeStore
+    from jevkit.compiler import KnowledgeStore
 
     project = _ready(tmp_path)
     _json(project, "knowledge", "gate", "--experimental")

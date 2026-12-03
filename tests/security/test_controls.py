@@ -15,8 +15,8 @@ import socket
 
 import pytest
 
-from jev_contracts.netguard import LOCAL_HOSTS, NetworkAccessBlocked, offline_mode
-from jev_kit.cli.main import main
+from jevkit_contracts.netguard import LOCAL_HOSTS, NetworkAccessBlocked, offline_mode
+from jevkit.cli.main import main
 
 # -- network isolation -----------------------------------------------------
 def test_a_public_address_cannot_be_connected_to():
@@ -128,7 +128,7 @@ def bundle(tmp_path_factory) -> str:
 
 
 def test_the_api_key_never_appears_in_repr_or_describe():
-    from jev_kit.api.config import ApiConfig
+    from jevkit.api.config import ApiConfig
 
     secret = "correct-horse-battery-staple"
     config = ApiConfig(api_key=secret)
@@ -141,22 +141,22 @@ def test_the_api_key_never_appears_in_repr_or_describe():
 
 
 def test_a_short_bearer_token_is_refused_because_it_only_looks_like_protection():
-    from jev_kit.api.config import ApiConfig, ApiConfigError
+    from jevkit.api.config import ApiConfig, ApiConfigError
 
     with pytest.raises(ApiConfigError, match="at least 16"):
         ApiConfig(api_key="hunter2")
 
 
 def test_binding_off_loopback_without_a_key_is_refused():
-    from jev_kit.api.config import ApiConfig, ApiConfigError
+    from jevkit.api.config import ApiConfig, ApiConfigError
 
     with pytest.raises(ApiConfigError, match="without an API key"):
         ApiConfig(host="0.0.0.0")
 
 
 def test_a_wrong_token_is_rejected_and_the_challenge_says_what_is_expected(bundle):
-    from jev_kit.api.app import DecisionApi
-    from jev_kit.api.config import ApiConfig
+    from jevkit.api.app import DecisionApi
+    from jevkit.api.config import ApiConfig
 
     api = DecisionApi.from_bundle(bundle, config=ApiConfig(api_key="a-long-enough-token"))
     request = json.dumps({"question": "where is my refund?", "choices": ["FRAUD", "PAYMENTS"]})
@@ -173,8 +173,8 @@ def test_a_wrong_token_is_rejected_and_the_challenge_says_what_is_expected(bundl
 
 
 def test_health_is_reachable_without_a_credential_and_says_nothing_sensitive(bundle):
-    from jev_kit.api.app import DecisionApi
-    from jev_kit.api.config import ApiConfig
+    from jevkit.api.app import DecisionApi
+    from jevkit.api.config import ApiConfig
 
     secret = "a-long-enough-token"
     api = DecisionApi.from_bundle(bundle, config=ApiConfig(api_key=secret))
@@ -194,19 +194,19 @@ def test_health_is_reachable_without_a_credential_and_says_nothing_sensitive(bun
 
 
 def test_metrics_neither_leak_the_key_nor_invent_quantiles(bundle):
-    from jev_kit.api.app import DecisionApi
-    from jev_kit.api.config import ApiConfig
+    from jevkit.api.app import DecisionApi
+    from jevkit.api.config import ApiConfig
 
     secret = "a-long-enough-token"
     api = DecisionApi.from_bundle(bundle, config=ApiConfig(api_key=secret))
     text = api.handle("GET", "/v1/metrics", headers={"Authorization": f"Bearer {secret}"}).text
     assert text and secret not in text
-    assert "jev_latency_p95" not in text
+    assert "jevkit_latency_p95" not in text
 
 
 # -- calculation safety ----------------------------------------------------
 def test_calculations_cannot_execute_code():
-    from jev_kit.calculations import CalculationEngine, CalculationError
+    from jevkit.calculations import CalculationEngine, CalculationError
 
     engine = CalculationEngine()
     for expression in (
@@ -221,7 +221,7 @@ def test_calculations_cannot_execute_code():
 
 
 def test_calculations_refuse_a_division_by_zero_instead_of_returning_infinity():
-    from jev_kit.calculations import CalculationEngine, CalculationError
+    from jevkit.calculations import CalculationEngine, CalculationError
 
     engine = CalculationEngine()
     engine.set("numerator", 10)
@@ -234,11 +234,11 @@ def test_calculations_refuse_a_division_by_zero_instead_of_returning_infinity():
 
 # -- distribution integrity ------------------------------------------------
 def test_a_checksum_file_cannot_point_outside_the_bundle(tmp_path):
-    from jev_kit.export.offline import verify_offline_bundle
+    from jevkit.export.offline import verify_offline_bundle
 
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    (bundle / "manifest.json").write_text(json.dumps({"format": "jev-offline-bundle/1"}), "utf-8")
+    (bundle / "manifest.json").write_text(json.dumps({"format": "jevkit-offline-bundle/1"}), "utf-8")
     (bundle / "checksums.sha256").write_text(
         f"{'0' * 64}  ../../etc/passwd\n", encoding="utf-8"
     )
@@ -253,17 +253,17 @@ def test_telemetry_cannot_be_quietly_enabled(tmp_path):
     warns that nothing is transmitted; a telemetry section with an endpoint is not
     even part of the contract, so it cannot be added by copying a blog post."""
 
-    from jev_kit.config import ConfigError, ProjectConfig
+    from jevkit.config import ConfigError, ProjectConfig
 
     project = tmp_path / "claims"
     assert main(["init", "claims", "--directory", str(project)]) == 0
-    config_path = project / "jev.yaml"
+    config_path = project / "jevkit.yaml"
     text = config_path.read_text(encoding="utf-8")
     config_path.write_text(
         text.replace("  telemetry: false", "  telemetry: true"), encoding="utf-8"
     )
 
-    from jev_kit.config import load_config
+    from jevkit.config import load_config
 
     config = load_config(str(config_path))
     assert any("telemetry" in warning for warning in config.warnings())

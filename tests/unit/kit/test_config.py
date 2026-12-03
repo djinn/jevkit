@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_kit.config import (
+from jevkit.config import (
     CONFIG_TEMPLATE,
     PROFILES,
     ConfigError,
@@ -17,14 +17,14 @@ from jev_kit.config import (
     save_config,
     train_config,
 )
-from jev_kit.config.project import CONFIG_FILENAME
+from jevkit.config.project import CONFIG_FILENAME
 
 
 def test_parses_the_published_shape():
     payload = parse_yaml(
         """
 # a comment
-specification: "jev/1.0"
+specification: "jevkit/1.0"
 project:
   name: enterprise-decision-engine
   offline: true
@@ -39,7 +39,7 @@ evaluation:
   split: test
 """
     )
-    assert payload["specification"] == "jev/1.0"
+    assert payload["specification"] == "jevkit/1.0"
     assert payload["project"] == {"name": "enterprise-decision-engine", "offline": True}
     assert payload["model"]["checkpoint"] is None
     assert payload["model"]["max_sequence_length"] == 256
@@ -128,8 +128,8 @@ def test_unknown_section_and_unknown_field_are_refused():
 
 
 def test_specification_version_must_match():
-    with pytest.raises(ConfigError, match="expected 'jev/1.0'"):
-        ProjectConfig.from_mapping({"specification": "jev/0.9", "project": {"name": "x"}})
+    with pytest.raises(ConfigError, match="expected 'jevkit/1.0'"):
+        ProjectConfig.from_mapping({"specification": "jevkit/0.9", "project": {"name": "x"}})
 
 
 def test_project_name_is_required():
@@ -225,7 +225,7 @@ def test_find_and_load_walk_up_from_a_subdirectory(tmp_path, monkeypatch):
 def test_missing_config_explains_the_next_command(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert find_config() is None
-    with pytest.raises(ConfigError, match="jev init"):
+    with pytest.raises(ConfigError, match="jevkit init"):
         load_config()
 
 

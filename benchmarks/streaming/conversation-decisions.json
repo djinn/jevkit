@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "streaming",
   "task_id": "streaming-conversation-decisions",
   "title": "Decisions over a conversation (sliding window, SPECS.md \u00a718)",

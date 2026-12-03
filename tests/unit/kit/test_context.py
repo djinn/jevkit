@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_kit.calculations import Money
-from jev_kit.context import (
+from jevkit.calculations import Money
+from jevkit.context import (
     FactStore,
     FactStoreError,
     Session,

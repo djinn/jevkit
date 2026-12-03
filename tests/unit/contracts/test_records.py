@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import SchemaError
-from jev_contracts.records import DecisionExample
+from jevkit_contracts import SchemaError
+from jevkit_contracts.records import DecisionExample
 
 
 def test_csv_row_import_matches_spec_example() -> None:

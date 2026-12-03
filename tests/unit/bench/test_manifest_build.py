@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.datasets.manifest import (
+from jevkit_bench.datasets.manifest import (
     build_manifest,
     conflicting_examples,
     label_distribution,
@@ -10,8 +10,8 @@ from jev_bench.datasets.manifest import (
     near_duplicate_pairs,
     split_digest,
 )
-from jev_bench.datasets.registry import SuiteNotAvailable, all_suites, get_suite, require_available
-from jev_contracts.records import DecisionExample
+from jevkit_bench.datasets.registry import SuiteNotAvailable, all_suites, get_suite, require_available
+from jevkit_contracts.records import DecisionExample
 
 
 def _examples() -> list[DecisionExample]:
@@ -121,7 +121,7 @@ def test_registry_covers_every_public_suite_in_the_spec() -> None:
         "harmbench",
     }
     assert expected <= ids
-    for name in ("jev_decision", "jev_stream", "jev_abstain", "jev_hardware"):
+    for name in ("jevkit_decision", "jevkit_stream", "jevkit_abstain", "jevkit_hardware"):
         assert name in ids
 
 

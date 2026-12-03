@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "knowledge_editing",
   "task_id": "knowledge-editing-policy-updates",
   "title": "Compiled knowledge improves a decision, and an update changes it",

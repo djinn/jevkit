@@ -13,12 +13,12 @@ benchmarks/
 ```
 
 A task file says **what** is measured and **what it is waiting for**. It never
-contains a result: results live in reports written by `jev-bench run`, and the
+contains a result: results live in reports written by `jevkit-bench run`, and the
 leaderboard combines those. Mixing the two is how a tasks directory fills up with
 numbers nobody can reproduce.
 
 ```console
-$ jev-bench tasks --directory benchmarks
+$ jevkit-bench tasks --directory benchmarks
 7 tasks across 6 families: 0 runnable, 7 blocked or template
 ```
 
@@ -42,6 +42,6 @@ accuracy whose language is unknown cannot be read. Tags are BCP-47-shaped
 registering a subtag properly belongs to whoever imports the data.
 
 A `ready` task may not name a suite the registry still blocks, and a `blocked`
-task must say what it is waiting for. `jev_bench.datasets.tasks` enforces both,
+task must say what it is waiting for. `jevkit_bench.datasets.tasks` enforces both,
 because two places disagreeing about whether a benchmark can run is worse than
 either place on its own.

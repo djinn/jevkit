@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts.records import DecisionExample
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.calibration import (
+from jevkit_contracts.records import DecisionExample
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.calibration import (
     Calibration,
     calibrate,
     choose_abstention_policy,
@@ -12,11 +12,11 @@ from jev_kit.calibration import (
     expected_calibration_error,
     fit_temperature,
 )
-from jev_kit.calibration.abstention import confidence_outcomes
-from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
-from jev_kit.decision_head.features import FeatureSpaceConfig
-from jev_kit.training.dataset import encode_examples
-from jev_kit.training.trainer import TrainConfig, train_head
+from jevkit.calibration.abstention import confidence_outcomes
+from jevkit.decision_head import CandidateFeatureSpace, DecisionHead
+from jevkit.decision_head.features import FeatureSpaceConfig
+from jevkit.training.dataset import encode_examples
+from jevkit.training.trainer import TrainConfig, train_head
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE")
 CONTEXTS = {

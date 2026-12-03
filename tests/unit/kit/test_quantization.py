@@ -14,17 +14,17 @@ import os
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
-from jev_kit.decision_head.model import DecisionHead, HeadError
-from jev_kit.export import (
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
+from jevkit.decision_head.model import DecisionHead, HeadError
+from jevkit.export import (
     QuantizationError,
     dequantize_weights,
     quantize_bundle,
     quantize_weights,
     verify_bundle,
 )
-from jev_kit.export.quantize import decision_agreement
+from jevkit.export.quantize import decision_agreement
 
 
 def _weights() -> dict[int, float]:
@@ -87,7 +87,7 @@ def test_a_corrupt_quantised_tensor_is_refused_not_clamped():
 # -- the head file --------------------------------------------------------
 def test_a_quantised_head_round_trips_through_its_file(tmp_path):
     codes, scale, _ = quantize_weights(_weights())
-    from jev_kit.decision_head.features import CandidateFeatureSpace, FeatureSpaceConfig
+    from jevkit.decision_head.features import CandidateFeatureSpace, FeatureSpaceConfig
 
     head = DecisionHead(
         feature_space=CandidateFeatureSpace(config=FeatureSpaceConfig(text_dim=64)),
@@ -105,7 +105,7 @@ def test_a_quantised_head_round_trips_through_its_file(tmp_path):
 
 
 def test_a_quantised_head_in_an_unknown_scheme_is_refused(tmp_path):
-    from jev_kit.decision_head.features import CandidateFeatureSpace, FeatureSpaceConfig
+    from jevkit.decision_head.features import CandidateFeatureSpace, FeatureSpaceConfig
 
     head = DecisionHead(
         feature_space=CandidateFeatureSpace(config=FeatureSpaceConfig(text_dim=64)), weights={1: 0.5}
@@ -223,7 +223,7 @@ def test_a_plain_export_reports_no_quantisation(exported):
 
 
 def test_serving_a_quantised_bundle_says_so(exported):
-    from jev_kit.api import DecisionApi
+    from jevkit.api import DecisionApi
 
     assert main(["-C", exported.root, "export", "--output", "dist8", "--quantize", "int8"]) == 0
     api = DecisionApi.from_bundle(os.path.join(exported.root, "dist8"))
@@ -252,7 +252,7 @@ class _StubEngine:
 
 
 def _examples():
-    from jev_contracts.records import DecisionExample
+    from jevkit_contracts.records import DecisionExample
 
     return [
         DecisionExample(id="1", question="a", labels=("YES",), choices=("YES", "NO")),

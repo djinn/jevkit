@@ -1,22 +1,22 @@
 #!/bin/sh
-# Entrypoint for the JEV container images.
+# Entrypoint for the Jevkit container images.
 #
 # One image can hold both products because both are pure-Python and dependency
-# free, but it must never run the wrong one: JEV Bench measures models and JEV Kit
+# free, but it must never run the wrong one: Jevkit Bench measures models and Jevkit
 # serves them, and a mis-tagged image that silently served instead of benchmarked
-# would be a confusing failure. JEV_PRODUCT selects the entry point; anything else
+# would be a confusing failure. JEVKIT_PRODUCT selects the entry point; anything else
 # is a usage error.
 set -eu
 
-case "${JEV_PRODUCT:-kit}" in
+case "${JEVKIT_PRODUCT:-kit}" in
     kit)
-        exec python3 -m jev_kit.cli "$@"
+        exec python3 -m jevkit.cli "$@"
         ;;
     bench)
-        exec python3 -c 'import sys; from jev_bench.cli import main; raise SystemExit(main())' "$@"
+        exec python3 -c 'import sys; from jevkit_bench.cli import main; raise SystemExit(main())' "$@"
         ;;
     *)
-        echo "unknown JEV_PRODUCT '${JEV_PRODUCT}': expected 'kit' or 'bench'" >&2
+        echo "unknown JEVKIT_PRODUCT '${JEVKIT_PRODUCT}': expected 'kit' or 'bench'" >&2
         exit 2
         ;;
 esac

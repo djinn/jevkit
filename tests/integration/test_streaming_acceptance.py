@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_kit.calculations import Money
-from jev_kit.context import Session, SessionRegistry, WindowConfig
+from jevkit.calculations import Money
+from jevkit.context import Session, SessionRegistry, WindowConfig
 
 # The specification's table, so a reader can check coverage without reading code.
 SPEC_ROWS = (
@@ -31,7 +31,7 @@ SPEC_ROWS = (
 
 
 def _session(session_id: str = "s1", **kwargs) -> Session:
-    from jev_kit.context import FactStore
+    from jevkit.context import FactStore
 
     return Session(session_id=session_id, store=FactStore(session_id), **kwargs)
 

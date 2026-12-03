@@ -1,4 +1,4 @@
-"""The ``jev-bench`` command line."""
+"""The ``jevkit-bench`` command line."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from jev_bench.cli import main
-from jev_bench.datasets.registry import all_suites
+from jevkit_bench.cli import main
+from jevkit_bench.datasets.registry import all_suites
 
 QUESTIONS = [
     ("my card was stolen", "FRAUD"),
@@ -60,7 +60,7 @@ def test_run_needs_data(dataset, capsys):
     assert main(["run", "--model", "majority"]) == 1
     message = capsys.readouterr().err
     assert "pass --data" in message
-    assert "jev-bench suites" in message
+    assert "jevkit-bench suites" in message
 
 
 def test_run_refuses_an_unverified_suite_with_its_blocked_reason(capsys):
@@ -92,7 +92,7 @@ def test_run_against_local_data_writes_reports(dataset, tmp_path, capsys):
         ]
     ) == 0
     printed = capsys.readouterr().out
-    assert "# JEV Bench report: tfidf-centroid" in printed
+    assert "# Jevkit Bench report: tfidf-centroid" in printed
     assert "Reports written:" in printed
     for name in ("report.json", "report.md", "report.html", "report.csv"):
         assert (out / name).exists()

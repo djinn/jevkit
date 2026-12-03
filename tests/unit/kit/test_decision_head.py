@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts.records import DecisionExample
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
-from jev_kit.decision_head.features import FeatureSpaceConfig
-from jev_kit.decision_head.model import HeadError, sigmoid, softmax
-from jev_kit.training.dataset import encode_examples, encode_request
+from jevkit_contracts.records import DecisionExample
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.decision_head import CandidateFeatureSpace, DecisionHead
+from jevkit.decision_head.features import FeatureSpaceConfig
+from jevkit.decision_head.model import HeadError, sigmoid, softmax
+from jevkit.training.dataset import encode_examples, encode_request
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE")
 TEMPLATES = {
@@ -149,7 +149,7 @@ def test_encode_examples_rejects_multi_label_in_single_label_mode() -> None:
     encoder = ReferenceEncoder(config=ReferenceEncoderConfig(dim=2048))
     head = _head()
     example = DecisionExample(id="m", question="q", labels=("A", "B"), choices=("A", "B", "C"))
-    from jev_kit.training.dataset import EncodingError
+    from jevkit.training.dataset import EncodingError
 
     with pytest.raises(EncodingError, match="multi_label"):
         encode_examples([example], encoder, head.feature_space)

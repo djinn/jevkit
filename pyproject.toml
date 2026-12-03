@@ -1,7 +1,7 @@
 # Workspace-level tooling configuration.
 #
 # The three shippable distributions live under packages/ and are built
-# independently (jev-contracts, jev-bench, jev-kit). This file only configures
+# independently (jevkit-contracts, jevkit-bench, jevkit). This file only configures
 # repository-wide tooling so a developer can clone the repo and run the test
 # suite without installing anything except the dev extras.
 
@@ -9,15 +9,15 @@
 minversion = "8.0"
 testpaths = ["tests"]
 pythonpath = [
-    "packages/jev-contracts/src",
-    "packages/jev-bench/src",
-    "packages/jev-kit/src",
+    "packages/jevkit-contracts/src",
+    "packages/jevkit-bench/src",
+    "packages/jevkit/src",
 ]
 addopts = "-ra -m \"not acceptance\""
 markers = [
     "acceptance: the 60-minute release gate (slow, builds a project from nothing)",
 ]
-filterwarnings = ["error::DeprecationWarning:jev_.*"]
+filterwarnings = ["error::DeprecationWarning:jevkit_.*"]
 
 [tool.ruff]
 line-length = 100

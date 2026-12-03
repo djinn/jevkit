@@ -5,11 +5,11 @@ import os
 
 import pytest
 
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.calibration import Calibration
-from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
-from jev_kit.decision_head.features import FeatureSpaceConfig
-from jev_kit.export import (
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.calibration import Calibration
+from jevkit.decision_head import CandidateFeatureSpace, DecisionHead
+from jevkit.decision_head.features import FeatureSpaceConfig
+from jevkit.export import (
     BundleError,
     BundleIntegrityError,
     load_bundle,
@@ -39,7 +39,7 @@ def _trained(tmp_path):
         head=head,
         calibration=calibration,
         encoder=encoder,
-        model_version="jev-1.0-test",
+        model_version="jevkit-1.0-test",
         known_labels=LABELS,
     )
     return encoder, head, calibration, str(directory), manifest
@@ -55,7 +55,7 @@ def test_bundle_contains_the_documented_artefacts(tmp_path) -> None:
         "head.json",
         "model_manifest.json",
     ]
-    assert manifest["model_version"] == "jev-1.0-test"
+    assert manifest["model_version"] == "jevkit-1.0-test"
     assert manifest["response_schema_version"] == "1.0"
     assert manifest["encoder"]["truncated"] is True
     assert manifest["calibration"]["temperature"] == 1.25
@@ -67,7 +67,7 @@ def test_bundle_round_trips_head_and_calibration(tmp_path) -> None:
     contents = load_bundle(directory)
     assert contents.head.weights == head.weights
     assert contents.calibration == calibration
-    assert contents.model_version == "jev-1.0-test"
+    assert contents.model_version == "jevkit-1.0-test"
 
 
 def test_encoder_state_is_persisted_including_idf(tmp_path) -> None:
@@ -83,7 +83,7 @@ def test_encoder_state_is_persisted_including_idf(tmp_path) -> None:
     directory = str(tmp_path / "dist")
     write_bundle(directory, head=head, calibration=Calibration(), encoder=fitted)
     contents = load_bundle(directory)
-    from jev_kit.export import build_encoder
+    from jevkit.export import build_encoder
 
     rebuilt = build_encoder(directory, contents.manifest)
     assert rebuilt.idf == fitted.idf
@@ -125,7 +125,7 @@ def test_edited_manifest_is_detected(tmp_path) -> None:
     _, _, _, directory, _ = _trained(tmp_path)
     path = os.path.join(directory, "model_manifest.json")
     payload = json.load(open(path, encoding="utf-8"))
-    payload["model_version"] = "jev-9.9-forged"
+    payload["model_version"] = "jevkit-9.9-forged"
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(payload, handle)
     report = verify_bundle(directory)
@@ -149,7 +149,7 @@ def test_verification_can_be_skipped_only_explicitly(tmp_path) -> None:
 
 
 def test_directory_without_manifest_says_how_to_create_one(tmp_path) -> None:
-    with pytest.raises(BundleError, match="jev export --format bundle"):
+    with pytest.raises(BundleError, match="jevkit export --format bundle"):
         load_bundle(str(tmp_path))
 
 
@@ -181,7 +181,7 @@ def test_model_version_is_timestamped() -> None:
     from datetime import datetime, timezone
 
     version = make_model_version(when=datetime(2026, 8, 18, 12, 0, tzinfo=timezone.utc))
-    assert version == "jev-1.0-20260818120000"
+    assert version == "jevkit-1.0-20260818120000"
 
 
 def test_export_is_reproducible_for_the_same_inputs(tmp_path) -> None:
@@ -189,10 +189,10 @@ def test_export_is_reproducible_for_the_same_inputs(tmp_path) -> None:
     encoder = ReferenceEncoder(config=ReferenceEncoderConfig(dim=2048, truncate_tokens=48))
     first = write_bundle(
         str(tmp_path / "a"), head=head, calibration=calibration, encoder=encoder,
-        model_version="jev-1.0-fixed",
+        model_version="jevkit-1.0-fixed",
     )
     second = write_bundle(
         str(tmp_path / "b"), head=head, calibration=calibration, encoder=encoder,
-        model_version="jev-1.0-fixed",
+        model_version="jevkit-1.0-fixed",
     )
     assert first["artifacts"] == second["artifacts"]

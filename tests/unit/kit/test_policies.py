@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import DecisionRequest
-from jev_contracts.response import DecisionResponse
-from jev_kit.policies import PRECEDENCE, PolicyEngine, PolicyError, Rule
+from jevkit_contracts import DecisionRequest
+from jevkit_contracts.response import DecisionResponse
+from jevkit.policies import PRECEDENCE, PolicyEngine, PolicyError, Rule
 
 CHOICES = ("APPROVE", "REJECT", "ESCALATE")
 
@@ -17,7 +17,7 @@ def _response(decision: str = "APPROVE") -> DecisionResponse:
         decision=decision,
         confidence=0.9,
         probabilities=probabilities,
-        model_version="jev-1.0-test",
+        model_version="jevkit-1.0-test",
     )
 
 

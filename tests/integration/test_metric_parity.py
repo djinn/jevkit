@@ -20,16 +20,16 @@ import random
 
 import pytest
 
-from jev_bench.metrics import quality
-from jev_bench.metrics.probabilistic import calibration_report
-from jev_kit.calibration.metrics import (
+from jevkit_bench.metrics import quality
+from jevkit_bench.metrics.probabilistic import calibration_report
+from jevkit.calibration.metrics import (
     brier as kit_brier,
 )
-from jev_kit.calibration.metrics import (
+from jevkit.calibration.metrics import (
     expected_calibration_error as kit_ece,
 )
-from jev_kit.training.metrics import accuracy as kit_accuracy
-from jev_kit.training.metrics import macro_f1 as kit_macro_f1
+from jevkit.training.metrics import accuracy as kit_accuracy
+from jevkit.training.metrics import macro_f1 as kit_macro_f1
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE", "REFER")
 PLACES = 6

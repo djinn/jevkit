@@ -19,7 +19,7 @@ import json
 
 import pytest
 
-from jev_kit.acceptance import BLOCKED, CHECKLIST, FAIL, PASS, render_report, run_release_checks
+from jevkit.acceptance import BLOCKED, CHECKLIST, FAIL, PASS, render_report, run_release_checks
 
 pytestmark = pytest.mark.acceptance
 
@@ -114,8 +114,8 @@ def test_the_report_serialises_to_json(report, tmp_path):
 def test_a_supplied_bundle_without_a_signature_fails_the_installation_check(tmp_path):
     """Hashes alone are not a signature; the checklist asks for both."""
 
-    from jev_kit.cli.main import main
-    from jev_kit.export.offline import build_offline_bundle
+    from jevkit.cli.main import main
+    from jevkit.export.offline import build_offline_bundle
 
     project = tmp_path / "project"
     assert main(["init", "claims", "--directory", str(project)]) == 0

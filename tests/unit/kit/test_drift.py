@@ -14,9 +14,9 @@ import os
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
-from jev_kit.monitoring import (
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
+from jevkit.monitoring import (
     DEFAULT_THRESHOLDS,
     MINIMUM_SAMPLE,
     Thresholds,

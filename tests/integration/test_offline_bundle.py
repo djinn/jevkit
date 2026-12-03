@@ -20,8 +20,8 @@ import sys
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.export.offline import (
+from jevkit.cli.main import main
+from jevkit.export.offline import (
     BUNDLE_FORMAT,
     OfflineBundleError,
     build_offline_bundle,
@@ -141,15 +141,15 @@ def test_the_sbom_says_what_is_inside(tmp_path, model_bundle, docs, repository_l
         development=True,
     )
     sbom = json.loads((bundle / "sbom" / "sbom.json").read_text(encoding="utf-8"))
-    assert sbom["format"] == "jev-sbom/1"
+    assert sbom["format"] == "jevkit-sbom/1"
     names = {package["name"] for package in sbom["packages"]}
-    assert {"jev-contracts", "jev-bench", "jev-kit", "jev-model"} <= names
+    assert {"jevkit-contracts", "jevkit-bench", "jevkit", "jevkit-model"} <= names
 
 
 def test_wheels_are_copied_and_named_in_the_installer(tmp_path, model_bundle, docs):
     wheelhouse = tmp_path / "wheels"
     wheelhouse.mkdir()
-    for name in ("jev_kit-0.1.0-py3-none-any.whl", "jev_bench-0.1.0-py3-none-any.whl"):
+    for name in ("jevkit-0.1.0-py3-none-any.whl", "jevkit_bench-0.1.0-py3-none-any.whl"):
         (wheelhouse / name).write_bytes(b"not a real wheel")
 
     bundle = tmp_path / "bundle"
@@ -163,7 +163,7 @@ def test_wheels_are_copied_and_named_in_the_installer(tmp_path, model_bundle, do
 
     assert report["components"]["wheels"]["files"] == 2
     installer = (bundle / "install.sh").read_text(encoding="utf-8")
-    assert "jev-kit" in installer and "jev-bench" in installer
+    assert "jevkit" in installer and "jevkit-bench" in installer
     assert "--find-links" in installer
 
 

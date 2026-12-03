@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.metrics.operational import (
+from jevkit_bench.metrics.operational import (
     CostModel,
     LatencySummary,
     MetricError,

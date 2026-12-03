@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from jev_kit.offline import NetworkAccessBlocked, OfflineGuard, offline_mode
+from jevkit.offline import NetworkAccessBlocked, OfflineGuard, offline_mode
 
 
 def test_socket_connect_is_blocked_and_recorded() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.metrics.quality import (
+from jevkit_bench.metrics.quality import (
     MetricError,
     accuracy,
     classification_metrics,

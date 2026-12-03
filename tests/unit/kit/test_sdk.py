@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-import jev
-from jev import AsyncDecisionEngine, BatchDecisionEngine, DecisionEngine, DecisionRequest
+import jevkit
+from jevkit import AsyncDecisionEngine, BatchDecisionEngine, DecisionEngine, DecisionRequest
 
 
 def _write_dataset(path) -> str:
@@ -33,7 +33,7 @@ def _write_dataset(path) -> str:
 
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory) -> str:
-    from jev_kit.cli.main import main
+    from jevkit.cli.main import main
 
     root = tmp_path_factory.mktemp("sdk")
     project = root / "claims"
@@ -47,7 +47,7 @@ def bundle(tmp_path_factory) -> str:
 
 
 def test_the_documented_import_path_works(bundle):
-    engine = jev.DecisionEngine.from_bundle(bundle)
+    engine = jevkit.DecisionEngine.from_bundle(bundle)
     response = engine.decide_text("my card was stolen", ["FRAUD", "PAYMENTS"])
 
     assert response.decision in {"FRAUD", "PAYMENTS"}
@@ -57,8 +57,8 @@ def test_the_documented_import_path_works(bundle):
 
 def test_the_sdk_exports_the_contracts_it_returns(bundle):
     for name in ("DecisionRequest", "DecisionResponse", "DecisionType", "ErrorCode"):
-        assert hasattr(jev, name)
-    assert jev.__version__
+        assert hasattr(jevkit, name)
+    assert jevkit.__version__
 
 
 def test_the_sdk_and_the_api_return_the_same_response(bundle):
@@ -72,7 +72,7 @@ def test_the_sdk_and_the_api_return_the_same_response(bundle):
     direct = engine.decide(request).to_dict()
     direct.pop("latency_ms")
 
-    api = jev.DecisionApi.from_bundle(bundle, config=jev.ApiConfig(sessions_path=":memory:"))
+    api = jevkit.DecisionApi.from_bundle(bundle, config=jevkit.ApiConfig(sessions_path=":memory:"))
     result = api.handle(
         "POST",
         "/v1/decide",
@@ -194,7 +194,7 @@ def test_async_concurrency_limit_is_respected(bundle):
 def test_the_sdk_refuses_a_bundle_that_does_not_verify(tmp_path, bundle):
     import shutil
 
-    from jev_kit.export.bundle import BundleIntegrityError
+    from jevkit.export.bundle import BundleIntegrityError
 
     broken = tmp_path / "broken"
     shutil.copytree(bundle, broken)

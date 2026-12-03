@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from jev_bench.adapters import build_adapter
-from jev_bench.reports.writers import (
+from jevkit_bench.adapters import build_adapter
+from jevkit_bench.reports.writers import (
     scorecard_rows,
     to_csv,
     to_html,
@@ -17,8 +17,8 @@ from jev_bench.reports.writers import (
     to_markdown,
     write_reports,
 )
-from jev_bench.runners.runner import RunConfig, run_benchmark
-from jev_contracts.records import DecisionExample
+from jevkit_bench.runners.runner import RunConfig, run_benchmark
+from jevkit_contracts.records import DecisionExample
 
 QUESTIONS = [
     ("my card was stolen", "FRAUD"),
@@ -38,13 +38,13 @@ def result():
         examples,
         config=RunConfig(repeats=2, bootstrap_samples=100, seed=1),
         train_examples=examples,
-        dataset_id="jev_decision",
+        dataset_id="jevkit_decision",
     )
 
 
 def test_json_is_parseable_and_keeps_the_metadata(result):
     payload = json.loads(to_json(result))
-    assert payload["dataset"]["id"] == "jev_decision"
+    assert payload["dataset"]["id"] == "jevkit_decision"
     assert payload["hardware"]["energy_joules_per_decision"] is None
     assert len(payload["outcomes"]) == 2
 
@@ -59,7 +59,7 @@ def test_csv_has_one_row_per_run(result):
 
 def test_markdown_carries_the_scorecard_and_the_caveats(result):
     markdown = to_markdown(result)
-    assert "# JEV Bench report: tfidf-centroid on jev_decision" in markdown
+    assert "# Jevkit Bench report: tfidf-centroid on jevkit_decision" in markdown
     assert "| Relative decision quality (Macro-F1) |" in markdown
     assert "SPECS.md §10 target" in markdown
     # the rows this run cannot measure are present and labelled, not omitted
@@ -109,7 +109,7 @@ def test_write_reports_writes_every_requested_format(result, tmp_path):
     assert set(written) == {"json", "markdown", "html", "csv"}
     for path in written.values():
         assert (tmp_path / path.split("/")[-1]).exists()
-    assert json.loads((tmp_path / "report.json").read_text())["dataset"]["id"] == "jev_decision"
+    assert json.loads((tmp_path / "report.json").read_text())["dataset"]["id"] == "jevkit_decision"
 
 
 def test_write_reports_names_an_unsupported_format(result, tmp_path):

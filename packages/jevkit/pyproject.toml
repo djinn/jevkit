@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jevkit"
+version = "0.1.0"
+description = "Local training, knowledge compilation and deployment for structured decision models"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Jevkit Engineering" }]
+dependencies = ["jevkit-contracts>=0.1.0"]
+
+[project.optional-dependencies]
+# The runtime is standard library only. These extras are for the certified
+# UltraBERT path and the optional FastAPI adapter; neither is imported unless the
+# operator asks for it.
+ultrabert = ["torch>=2.3", "transformers>=4.42", "safetensors>=0.4"]
+peft = ["peft>=0.11"]
+onnx = ["onnxruntime>=1.18"]
+api = ["fastapi>=0.111", "uvicorn>=0.30"]
+# 'jevkit data ...' uses the Jevkit Bench dataset tooling rather than shipping a second
+# implementation of the splitter. Everything else in the Kit CLI needs nothing
+# beyond the standard library.
+bench = ["jevkit-bench>=0.1.0"]
+
+[project.scripts]
+jevkit = "jevkit.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

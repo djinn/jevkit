@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.adapters import MajorityAdapter, Prediction, build_adapter
-from jev_bench.runners.runner import (
+from jevkit_bench.adapters import MajorityAdapter, Prediction, build_adapter
+from jevkit_bench.runners.runner import (
     RunConfig,
     aggregate_runs,
     bootstrap_interval,
@@ -15,7 +15,7 @@ from jev_bench.runners.runner import (
     paired_difference,
     run_benchmark,
 )
-from jev_contracts.records import DecisionExample
+from jevkit_contracts.records import DecisionExample
 
 QUESTIONS = [
     ("my card was stolen", "FRAUD"),
@@ -48,10 +48,10 @@ def test_run_benchmark_packages_the_metadata_a_report_needs():
         examples,
         config=_config(),
         train_examples=examples,
-        dataset_id="jev_decision",
+        dataset_id="jevkit_decision",
     )
     assert result["schema_version"] == "1.0"
-    assert result["dataset"]["id"] == "jev_decision"
+    assert result["dataset"]["id"] == "jevkit_decision"
     assert result["dataset"]["examples"] == len(examples)
     assert len(result["dataset"]["sha256"]) == 64
     assert result["model"]["name"] == "tfidf-centroid"

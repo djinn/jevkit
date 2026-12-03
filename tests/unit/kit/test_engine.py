@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import DecisionRequest, DecisionResponse, DecisionType, SchemaError
-from jev_contracts.response import Evidence
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.calibration import Calibration
-from jev_kit.decision_head import CandidateFeatureSpace, DecisionHead
-from jev_kit.decision_head.features import FeatureSpaceConfig
-from jev_kit.export import write_bundle
-from jev_kit.inference import DecisionEngine, GovernanceOverride, KnowledgeEffect
+from jevkit_contracts import DecisionRequest, DecisionResponse, DecisionType, SchemaError
+from jevkit_contracts.response import Evidence
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.calibration import Calibration
+from jevkit.decision_head import CandidateFeatureSpace, DecisionHead
+from jevkit.decision_head.features import FeatureSpaceConfig
+from jevkit.export import write_bundle
+from jevkit.inference import DecisionEngine, GovernanceOverride, KnowledgeEffect
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE")
 CONTEXTS = {
@@ -20,10 +20,10 @@ CONTEXTS = {
 
 
 def _engine(tmp_path, *, heldout: int = 6, calibrated: bool = True) -> DecisionEngine:
-    from jev_contracts.records import DecisionExample
-    from jev_kit.calibration import calibrate
-    from jev_kit.training.dataset import encode_examples
-    from jev_kit.training.trainer import TrainConfig, train_head
+    from jevkit_contracts.records import DecisionExample
+    from jevkit.calibration import calibrate
+    from jevkit.training.dataset import encode_examples
+    from jevkit.training.trainer import TrainConfig, train_head
 
     encoder = ReferenceEncoder(config=ReferenceEncoderConfig(dim=4096, truncate_tokens=48))
     space = CandidateFeatureSpace(
@@ -64,7 +64,7 @@ def _engine(tmp_path, *, heldout: int = 6, calibrated: bool = True) -> DecisionE
         head=head,
         calibration=calibration,
         encoder=encoder,
-        model_version="jev-1.0-test",
+        model_version="jevkit-1.0-test",
         known_labels=LABELS,
     )
     return DecisionEngine.load(directory)
@@ -82,7 +82,7 @@ def test_engine_loads_a_bundle_and_decides(tmp_path) -> None:
     )
     assert isinstance(response, DecisionResponse)
     assert response.decision == "ESCALATE"
-    assert response.model_version == "jev-1.0-test"
+    assert response.model_version == "jevkit-1.0-test"
     assert response.schema_version == "1.0"
     assert response.latency_ms is not None and response.latency_ms >= 0
     assert sum(response.probabilities.values()) == pytest.approx(1.0, abs=1e-4)
@@ -163,7 +163,7 @@ def test_knowledge_hook_with_wrong_length_is_rejected(tmp_path) -> None:
 
     engine = _engine(tmp_path)
     engine.knowledge = BrokenKnowledge()
-    from jev_kit.inference.engine import EngineError
+    from jevkit.inference.engine import EngineError
 
     with pytest.raises(EngineError, match="wrong length"):
         engine.decide_text("Should this claim be approved?", LABELS, context=CONTEXTS["APPROVE"])
@@ -215,7 +215,7 @@ def test_governance_override_must_use_a_supplied_candidate(tmp_path) -> None:
 
 def test_engine_refuses_a_head_from_another_encoder(tmp_path) -> None:
     engine = _engine(tmp_path)
-    from jev_kit.decision_head.model import HeadError
+    from jevkit.decision_head.model import HeadError
 
     mismatched = ReferenceEncoder(config=ReferenceEncoderConfig(dim=1024))
     with pytest.raises(HeadError):

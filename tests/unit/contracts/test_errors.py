@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import SchemaError
-from jev_contracts.errors import ErrorCode, ErrorResponse
+from jevkit_contracts import SchemaError
+from jevkit_contracts.errors import ErrorCode, ErrorResponse
 
 
 def test_schema_error_becomes_typed_payload() -> None:
     with pytest.raises(SchemaError) as excinfo:
-        from jev_contracts import DecisionRequest
+        from jevkit_contracts import DecisionRequest
 
         DecisionRequest(question="", choices=("A",))
 

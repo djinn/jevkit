@@ -15,8 +15,8 @@ import urllib.request
 
 import pytest
 
-from jev_kit.api import ApiConfig, DecisionApi, RunningServer
-from jev_kit.offline import OfflineGuard
+from jevkit.api import ApiConfig, DecisionApi, RunningServer
+from jevkit.offline import OfflineGuard
 
 LABELS = ["FRAUD", "PAYMENTS", "GENERAL_SUPPORT"]
 
@@ -140,8 +140,8 @@ def test_the_api_works_under_the_offline_guard(running):
 
 
 def test_bind_failure_is_a_configuration_error(bundle_directory, running):
-    from jev_kit.api.config import ApiConfigError
-    from jev_kit.api.server import build_server
+    from jevkit.api.config import ApiConfigError
+    from jevkit.api.server import build_server
 
     api = DecisionApi.from_bundle(
         bundle_directory,

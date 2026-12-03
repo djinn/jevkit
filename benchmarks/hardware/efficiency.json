@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "hardware",
   "task_id": "hardware-efficiency",
   "title": "Latency, memory and cost per decision on named hardware",

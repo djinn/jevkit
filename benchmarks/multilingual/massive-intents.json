@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "multilingual",
   "task_id": "multilingual-massive-intents",
   "title": "Multilingual intent decisions on MASSIVE, zero-shot",

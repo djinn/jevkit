@@ -5,9 +5,9 @@ import os
 
 import pytest
 
-from jev_contracts import DatasetManifest, DecisionRequest, SplitManifest
-from jev_kit.backbone import ReferenceEncoder, ReferenceEncoderConfig
-from jev_kit.compiler import (
+from jevkit_contracts import DatasetManifest, DecisionRequest, SplitManifest
+from jevkit.backbone import ReferenceEncoder, ReferenceEncoderConfig
+from jevkit.compiler import (
     CSRTable,
     CompiledKnowledgeProvider,
     GateConfig,
@@ -22,7 +22,7 @@ from jev_kit.compiler import (
     fit_gate,
     fit_gate_rows,
 )
-from jev_contracts.records import DecisionExample
+from jevkit_contracts.records import DecisionExample
 
 LABELS = ("APPROVE", "REJECT", "ESCALATE")
 
@@ -368,7 +368,7 @@ def test_promotion_flags_footprint_and_latency_overruns() -> None:
 
 # -- source reading and versioned updates --------------------------------
 def test_reading_an_explicit_source_list_refuses_two_files_with_one_id(tmp_path) -> None:
-    from jev_kit.compiler.extraction import SourceError, read_source_files
+    from jevkit.compiler.extraction import SourceError, read_source_files
 
     first = tmp_path / "a"
     second = tmp_path / "b"
@@ -382,7 +382,7 @@ def test_reading_an_explicit_source_list_refuses_two_files_with_one_id(tmp_path)
 
 
 def test_a_revised_document_replaces_its_old_facts_not_duplicates_them(tmp_path) -> None:
-    from jev_kit.compiler.extraction import extract_sourced_facts, read_source_files
+    from jevkit.compiler.extraction import extract_sourced_facts, read_source_files
 
     policies = tmp_path / "policies"
     policies.mkdir()

@@ -28,7 +28,7 @@ def _bootstrap_source_checkout() -> None:
     """
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for package in ("jev-contracts", "jev-bench", "jev-kit"):
+    for package in ("jevkit-contracts", "jevkit-bench", "jevkit"):
         candidate = os.path.join(root, "packages", package, "src")
         if os.path.isdir(candidate) and candidate not in sys.path:
             sys.path.insert(0, candidate)
@@ -36,7 +36,7 @@ def _bootstrap_source_checkout() -> None:
 
 _bootstrap_source_checkout()
 
-from jev_kit.export.offline import verify_offline_bundle
+from jevkit.export.offline import verify_offline_bundle
 
 
 def main(argv: list[str] | None = None) -> int:

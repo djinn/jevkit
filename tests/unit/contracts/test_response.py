@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from jev_contracts import SchemaError
-from jev_contracts.response import DecisionResponse, Evidence
+from jevkit_contracts import SchemaError
+from jevkit_contracts.response import DecisionResponse, Evidence
 
 
 def _response(**overrides: object) -> DecisionResponse:
@@ -17,7 +17,7 @@ def _response(**overrides: object) -> DecisionResponse:
         "reason_codes": ("POLICY_LIMIT_EXCEEDED",),
         "evidence": (Evidence(source_id="policy_42", version=17),),
         "calculations": {"claim_amount": 18500, "policy_limit": 15000},
-        "model_version": "jev-1.0",
+        "model_version": "jevkit-1.0",
         "knowledge_version": 17,
         "latency_ms": 24.0,
     }

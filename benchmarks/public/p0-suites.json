@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "public",
   "task_id": "public-p0-suites",
   "title": "P0 public decision suites, zero-shot",

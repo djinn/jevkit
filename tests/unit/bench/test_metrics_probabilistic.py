@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.metrics.probabilistic import (
+from jevkit_bench.metrics.probabilistic import (
     auprc,
     auroc,
     brier_score,
@@ -14,7 +14,7 @@ from jev_bench.metrics.probabilistic import (
     selective_risk_curve,
     top_label,
 )
-from jev_bench.metrics.quality import MetricError
+from jevkit_bench.metrics.quality import MetricError
 
 PERFECT = [{"A": 1.0, "B": 0.0}, {"B": 1.0, "A": 0.0}]
 GOLD = ["A", "B"]

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_bench.datasets.split import LeakageError, split_examples
-from jev_contracts.records import DecisionExample
+from jevkit_bench.datasets.split import LeakageError, split_examples
+from jevkit_contracts.records import DecisionExample
 
 
 def _dataset(size_per_label: int = 20, labels: tuple[str, ...] = ("A", "B", "C")) -> list[DecisionExample]:
@@ -100,7 +100,7 @@ def _paraphrase() -> DecisionExample:
 
 
 def test_paraphrase_fixture_is_actually_similar() -> None:
-    from jev_bench.datasets.text import jaccard, shingles
+    from jevkit_bench.datasets.text import jaccard, shingles
 
     original = _long_dataset()[0]
     score = jaccard(shingles(original.text), shingles(_paraphrase().text))

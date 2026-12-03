@@ -14,7 +14,7 @@ lives where the operator meets it - the builder:
 
 ```console
 $ python3 scripts/build_container.py --product kit --variant cuda
-error: the cuda variant of jev-kit is not available: the UltraBERT backbone has no pinned
+error: the cuda variant of jevkit is not available: the UltraBERT backbone has no pinned
 checkpoint or CUDA runtime (JEV-002), and nothing in this repository would use the
 GPU today. Use --variant cpu.
 ```

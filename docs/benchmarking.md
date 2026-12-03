@@ -1,12 +1,12 @@
 # Benchmarking
 
-`jev-bench` measures decision models without importing the product under test.
+`jevkit-bench` measures decision models without importing the product under test.
 
 ```bash
-jev-bench adapters
-jev-bench suites
-jev-bench run --data claims.csv --model majority,tfidf-centroid --offline
-jev-bench compare --baseline majority --candidate local-jev \
+jevkit-bench adapters
+jevkit-bench suites
+jevkit-bench run --data claims.csv --model majority,tfidf-centroid --offline
+jevkit-bench compare --baseline majority --candidate local-jev \
   --data claims.csv --json
 ```
 
@@ -49,12 +49,12 @@ class MyAdapter:
 
 ## Suites
 
-`jev-bench suites` lists the registered suites and their state. A suite that is
+`jevkit-bench suites` lists the registered suites and their state. A suite that is
 not verified is refused rather than replaced with something downloadable and
 mislabelled:
 
 ```
-$ jev-bench run --suite banking77 --model majority
+$ jevkit-bench run --suite banking77 --model majority
 error: suite 'banking77' is registered but not verified: licence review, revision
 pinning and task transformation pending. Supply --data with a local copy in the
 documented format instead.
@@ -111,7 +111,7 @@ A row that is omitted because the run could not measure it reads as if it was me
 
 ## Leaderboards and Pareto fronts (SPECS.md §10.1)
 
-`jev-bench leaderboard` combines `report.json` files into one board per evaluation
+`jevkit-bench leaderboard` combines `report.json` files into one board per evaluation
 mode. The five boards are separate because they answer different questions:
 
 ```
@@ -123,14 +123,14 @@ hardware_efficiency   latency, memory and cost per decision on named hardware
 ```
 
 ```console
-$ jev-bench leaderboard --report runs/jev.json --report runs/keyword.json=zero_shot
+$ jevkit-bench leaderboard --report runs/jevkit.json --report runs/keyword.json=zero_shot
 supervised: fitted on a labelled training split of the same task
 
 | Model | Version | Macro-F1 | 95% interval | p95 ms | Repeats | Status |
 | ----- | ------- | -------- | ------------ | ------ | ------- | ------ |
-| jev | 1.0 | 0.9120 | 0.8871-0.9334 | 12.4 | 3 | official |
+| jevkit | 1.0 | 0.9120 | 0.8871-0.9334 | 12.4 | 3 | official |
 
-Pareto front (quality vs p95 latency): jev 1.0
+Pareto front (quality vs p95 latency): jevkit 1.0
 ```
 
 Three properties matter more than the table:
@@ -160,21 +160,21 @@ blocker: the reference encoder hashes word n-grams and has never been evaluated 
 any language but English, so the first number it produced would measure the
 encoder's blind spot.
 
-A `multilingual` task must name its `languages`; `jev-bench tasks` prints the union
+A `multilingual` task must name its `languages`; `jevkit-bench tasks` prints the union
 so the coverage of the tree is visible without reading seven files.
 
 ## Task definitions
 
 `benchmarks/` holds one `task.json` per family - public, enterprise, streaming,
 knowledge editing, hardware - describing what is measured and what the family waits
-for. `jev-bench tasks --directory benchmarks` lists them. No task is runnable today:
+for. `jevkit-bench tasks --directory benchmarks` lists them. No task is runnable today:
 every public suite is still waiting on licence review and a pinned revision, and each
 file says so.
 
 ## Offline runs
 
-`jev-bench run --offline` installs the same socket guard the Kit CLI uses
-(`jev_contracts.netguard`) and records the number of blocked attempts in the
+`jevkit-bench run --offline` installs the same socket guard the Kit CLI uses
+(`jevkit_contracts.netguard`) and records the number of blocked attempts in the
 report. "External data transfer: 0 bytes" is then a measurement rather than a
 claim. Loopback stays open, because the point of the HTTP adapter is to measure a
 local deployment.

@@ -1,4 +1,4 @@
-"""The ``jev`` command line, exercised through ``main()`` like a user would."""
+"""The ``jevkit`` command line, exercised through ``main()`` like a user would."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import sys
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
 
 LABELS = ("FRAUD", "PAYMENTS", "GENERAL_SUPPORT")
 PHRASES = {
@@ -68,7 +68,7 @@ def test_doctor_reports_readiness_without_a_project(tmp_path, monkeypatch, capsy
     monkeypatch.chdir(tmp_path)
     assert main(["doctor"]) == 0
     out = capsys.readouterr().out
-    assert "JEV Hardware Diagnostics" in out
+    assert "Jevkit Hardware Diagnostics" in out
     assert "Platform: " in out
     assert "Accelerator: " in out
     assert "reference-hashing: available, not certified" in out
@@ -110,7 +110,7 @@ def test_init_creates_a_working_skeleton(project):
     assert "backbone: reference-hashing" in text
     assert "PINNED_CHECKPOINTS" in text
     with open(os.path.join(project.root, "README.md"), encoding="utf-8") as handle:
-        assert "jev data import" in handle.read()
+        assert "jevkit data import" in handle.read()
 
 
 def test_init_refuses_to_clobber_and_force_overwrites(project, capsys):
@@ -161,10 +161,10 @@ def test_data_import_rejects_a_missing_file(project, capsys):
 
 def test_data_import_says_what_to_install_without_bench(project, tmp_path, monkeypatch, capsys):
     source = _write_csv(tmp_path / "claims.csv")
-    monkeypatch.setitem(sys.modules, "jev_bench", None)
+    monkeypatch.setitem(sys.modules, "jevkit_bench", None)
     assert main(["-C", project.root, "data", "import", source]) == 1
     message = capsys.readouterr().err
-    assert "pip install jev-bench" in message
+    assert "pip install jevkit-bench" in message
 
 
 def test_data_inspect_reports_the_things_that_bite_later(project, tmp_path, capsys):
@@ -184,7 +184,7 @@ def test_data_inspect_reports_the_things_that_bite_later(project, tmp_path, caps
 
 def test_data_inspect_before_import_explains_the_next_command(project, capsys):
     assert main(["-C", project.root, "data", "inspect"]) == 1
-    assert "jev data import" in capsys.readouterr().err
+    assert "jevkit data import" in capsys.readouterr().err
 
 
 def test_data_split_writes_splits_and_a_manifest(project, tmp_path, capsys):
@@ -233,7 +233,7 @@ def test_train_evaluate_export_end_to_end(project, tmp_path, capsys):
 
     assert main(["-C", project.root, "train", "--offline"]) == 0
     out = capsys.readouterr().out
-    assert "Model version: jev-1.0-" in out
+    assert "Model version: jevkit-1.0-" in out
     assert "Abstention threshold:" in out
     assert "not UltraBERT" in out
     assert os.path.exists(os.path.join(project.model_dir, "model_manifest.json"))
@@ -248,7 +248,7 @@ def test_train_evaluate_export_end_to_end(project, tmp_path, capsys):
     assert report["split"] == "test"
     assert report["n"] == 12
     assert 0.0 <= report["accuracy"] <= 1.0
-    assert report["model_version"].startswith("jev-1.0-")
+    assert report["model_version"].startswith("jevkit-1.0-")
 
     assert main(["-C", project.root, "export", "--output", "dist"]) == 0
     out = capsys.readouterr().out
@@ -262,13 +262,13 @@ def test_evaluate_before_training_explains_the_next_command(project, tmp_path, c
     _prepare(project, tmp_path)
     capsys.readouterr()
     assert main(["-C", project.root, "evaluate"]) == 1
-    assert "jev train" in capsys.readouterr().err
+    assert "jevkit train" in capsys.readouterr().err
 
 
 def test_train_needs_a_project(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["train"]) == 1
-    assert "jev init" in capsys.readouterr().err
+    assert "jevkit init" in capsys.readouterr().err
 
 
 def test_train_without_splits_points_at_the_split_command(project, tmp_path, capsys):
@@ -276,17 +276,17 @@ def test_train_without_splits_points_at_the_split_command(project, tmp_path, cap
     assert main(["-C", project.root, "data", "import", source]) == 0
     capsys.readouterr()
     assert main(["-C", project.root, "train"]) == 1
-    assert "jev data split" in capsys.readouterr().err
+    assert "jevkit data split" in capsys.readouterr().err
 
 
 def test_export_refuses_a_missing_model(project, capsys):
     assert main(["-C", project.root, "export", "--output", "dist"]) == 1
-    assert "jev train" in capsys.readouterr().err
+    assert "jevkit train" in capsys.readouterr().err
 
 
 def test_export_format_other_than_bundle_is_named_as_a_roadmap_item(project, capsys):
     # argparse restricts --format, so the refusal is exercised through the API
-    from jev_kit.cli.train_cmds import TrainingCommandError, export_bundle
+    from jevkit.cli.train_cmds import TrainingCommandError, export_bundle
 
     with pytest.raises(TrainingCommandError, match="JEV-025"):
         export_bundle(project, output="dist", fmt="onnx")
@@ -335,7 +335,7 @@ def test_status_summarises_the_project(project, tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["project"] == "claims"
     assert payload["splits"] == {"train": True, "validation": True, "test": True}
-    assert payload["model"]["model_version"].startswith("jev-1.0-")
+    assert payload["model"]["model_version"].startswith("jevkit-1.0-")
 
 
 def test_json_output_matches_text_output(project, tmp_path, capsys):
@@ -352,8 +352,8 @@ def test_offline_flag_installs_the_socket_guard():
 
     import socket
 
-    from jev_kit.cli.main import _guard
-    from jev_kit.offline import NetworkAccessBlocked, OfflineGuard
+    from jevkit.cli.main import _guard
+    from jevkit.offline import NetworkAccessBlocked, OfflineGuard
 
     assert isinstance(_guard(False), object)
     assert not isinstance(_guard(False), OfflineGuard)
@@ -374,7 +374,7 @@ def test_version_reports_the_specification(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
-    assert "jev 0.1.0" in capsys.readouterr().out
+    assert "jevkit 0.1.0" in capsys.readouterr().out
 
 
 # -- serve ----------------------------------------------------------------
@@ -384,7 +384,7 @@ def test_serve_check_loads_the_bundle_and_prints_the_contract(project, tmp_path,
     capsys.readouterr()
     assert main(["-C", project.root, "serve", "--check"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["model"]["model_version"].startswith("jev-1.0-")
+    assert payload["model"]["model_version"].startswith("jevkit-1.0-")
     assert payload["config"]["host"] == "127.0.0.1"
     assert payload["config"]["auth"].startswith("disabled")
     assert "POST /v1/decide" in payload["routes"]
@@ -404,4 +404,4 @@ def test_serve_refuses_to_bind_a_network_interface_without_a_key(project, tmp_pa
 
 def test_serve_without_a_model_says_what_to_run(project, capsys):
     assert main(["-C", project.root, "serve", "--check"]) == 1
-    assert "jev train" in capsys.readouterr().err
+    assert "jevkit train" in capsys.readouterr().err

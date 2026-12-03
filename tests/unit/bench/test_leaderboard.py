@@ -11,8 +11,8 @@ import json
 
 import pytest
 
-from jev_bench.cli import main
-from jev_bench.leaderboard import (
+from jevkit_bench.cli import main
+from jevkit_bench.leaderboard import (
     OBJECTIVES,
     TRACKS,
     TRACK_GUIDANCE,
@@ -25,7 +25,7 @@ from jev_bench.leaderboard import (
 
 def _result(
     *,
-    name: str = "jev",
+    name: str = "jevkit",
     version: str = "1.0",
     macro_f1: float = 0.8,
     p95: float = 20.0,
@@ -97,7 +97,7 @@ def test_the_board_keeps_tracks_apart() -> None:
     board.add(entry_from_result(_result(macro_f1=0.91), track="supervised"))
     board.add(entry_from_result(_result(macro_f1=0.55), track="zero_shot"))
 
-    assert [entry.model for entry in board.board("supervised")] == ["jev"]
+    assert [entry.model for entry in board.board("supervised")] == ["jevkit"]
     assert [entry.track for entry in board.board("zero_shot")] == ["zero_shot"]
     assert board.tracks() == ["zero_shot", "supervised"]
 
@@ -273,24 +273,24 @@ def _write_report(tmp_path, name: str, **kwargs) -> str:
 
 
 def test_the_command_builds_one_board_per_track(tmp_path, capsys):
-    supervised = _write_report(tmp_path, "jev", macro_f1=0.9)
+    supervised = _write_report(tmp_path, "jevkit", macro_f1=0.9)
     zero_shot = _write_report(tmp_path, "keyword", macro_f1=0.6)
 
     assert main(["leaderboard", "--report", supervised, "--report", f"{zero_shot}=zero_shot"]) == 0
     out = capsys.readouterr().out
     assert "supervised:" in out and "zero_shot:" in out
-    assert "keyword" in out and "jev" in out
+    assert "keyword" in out and "jevkit" in out
 
 
 def test_the_command_writes_a_json_board(tmp_path, capsys):
-    report = _write_report(tmp_path, "jev")
+    report = _write_report(tmp_path, "jevkit")
     out = tmp_path / "board.json"
 
     assert main(["leaderboard", "--report", report, "--out", str(out)]) == 0
     board = json.loads(out.read_text(encoding="utf-8"))
     assert board["tracks"]["supervised"]["official"] == 1
     assert board["objectives"] == ["quality", "latency_p95_ms"]
-    assert board["tracks"]["supervised"]["entries"][0]["model"] == "jev"
+    assert board["tracks"]["supervised"]["entries"][0]["model"] == "jevkit"
 
 
 def test_the_command_names_a_missing_report(tmp_path):
@@ -298,7 +298,7 @@ def test_the_command_names_a_missing_report(tmp_path):
 
 
 def test_the_command_refuses_an_unknown_track(tmp_path):
-    report = _write_report(tmp_path, "jev")
+    report = _write_report(tmp_path, "jevkit")
     assert main(["leaderboard", "--report", report, "--track", "fine_tuned"]) == 1
 
 

@@ -25,7 +25,7 @@ def _bootstrap_source_checkout() -> None:
     """
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for package in ("jev-contracts", "jev-bench", "jev-kit"):
+    for package in ("jevkit-contracts", "jevkit-bench", "jevkit"):
         candidate = os.path.join(root, "packages", package, "src")
         if os.path.isdir(candidate) and candidate not in sys.path:
             sys.path.insert(0, candidate)
@@ -33,7 +33,7 @@ def _bootstrap_source_checkout() -> None:
 
 _bootstrap_source_checkout()
 
-from jev_kit.export.offline import OfflineBundleError, build_offline_bundle
+from jevkit.export.offline import OfflineBundleError, build_offline_bundle
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Assemble a self-verifying offline distribution bundle.",
     )
     parser.add_argument("output", help="bundle directory to create (must be empty or absent)")
-    parser.add_argument("--model", default=None, help="verified model bundle from 'jev export'")
+    parser.add_argument("--model", default=None, help="verified model bundle from 'jevkit export'")
     parser.add_argument("--wheelhouse", default=None, help="directory of .whl files to include")
     parser.add_argument("--docs", default=None, help="documentation directory")
     parser.add_argument("--licences", default=None, help="licence file or directory")

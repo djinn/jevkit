@@ -1,4 +1,4 @@
-"""``jev shadow`` - champion versus challenger on one window of requests.
+"""``jevkit shadow`` - champion versus challenger on one window of requests.
 
 The counting is tested against stubs, because a stub can be made to disagree on
 purpose. The command path is tested against real bundles, because that is where an
@@ -15,22 +15,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
-from jev_kit.cli.shadow_cmds import (
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
+from jevkit.cli.shadow_cmds import (
     MINIMUM_LABELLED,
     ShadowCommandError,
     compare_models,
     render_shadow,
     shadow_report,
 )
-from jev_kit.cli.window import Request
+from jevkit.cli.window import Request
 
 
 class _Stub:
     """An engine that answers from a script."""
 
-    def __init__(self, answers, *, version="jev-stub"):
+    def __init__(self, answers, *, version="jevkit-stub"):
         self.answers = answers
         self.model_version = version
         self.index = 0
@@ -179,7 +179,7 @@ def challenger(tmp_path, bundle_directory) -> str:
 
     destination = str(tmp_path / "challenger")
     shutil.copytree(bundle_directory, destination)
-    from jev_kit.export import quantize_bundle
+    from jevkit.export import quantize_bundle
 
     quantize_bundle(destination)
     return destination

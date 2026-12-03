@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import DatasetManifest, SchemaError, SplitManifest, sha256_file
+from jevkit_contracts import DatasetManifest, SchemaError, SplitManifest, sha256_file
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64

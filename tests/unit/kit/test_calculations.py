@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from jev_kit.calculations import (
+from jevkit.calculations import (
     CalculationConflict,
     CalculationEngine,
     CalculationError,

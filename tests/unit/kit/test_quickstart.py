@@ -1,4 +1,4 @@
-"""``jev quickstart``: one command, one honest report (SPECS.md §21).
+"""``jevkit quickstart``: one command, one honest report (SPECS.md §21).
 
 The point of these tests is the report, not the model. A synthetic dataset that
 the reference encoder can separate only proves the pipeline runs end to end; the
@@ -20,17 +20,17 @@ import socket
 
 import pytest
 
-from jev_contracts.records import DecisionExample
-from jev_kit.cli.main import main
-from jev_kit.cli.paths import ProjectPaths
-from jev_kit.cli.quickstart import (
+from jevkit_contracts.records import DecisionExample
+from jevkit.cli.main import main
+from jevkit.cli.paths import ProjectPaths
+from jevkit.cli.quickstart import (
     QuickstartError,
     QuickstartResult,
     majority_baseline,
     render_report,
     run_quickstart,
 )
-from jev_kit.training.metrics import accuracy, macro_f1
+from jevkit.training.metrics import accuracy, macro_f1
 
 LABELS = ("FRAUD", "PAYMENTS", "GENERAL_SUPPORT")
 PHRASES = {
@@ -66,11 +66,11 @@ def _free_port() -> int:
 
 
 def _set_deployment_port(project: ProjectPaths, port: int) -> None:
-    """Rewrite jev.yaml with the port under test, through the config API."""
+    """Rewrite jevkit.yaml with the port under test, through the config API."""
 
     from dataclasses import replace
 
-    from jev_kit.config import DeploymentSection, load_config, save_config
+    from jevkit.config import DeploymentSection, load_config, save_config
 
     config = load_config(project.config)
     save_config(replace(config, deployment=DeploymentSection(port=port)), project.config)
@@ -222,7 +222,7 @@ def test_conflicting_labels_are_surfaced_before_they_cap_accuracy(tmp_path, caps
 def test_a_run_that_does_not_beat_the_baseline_is_reported_not_hidden(tmp_path, monkeypatch):
     """The comparison is the product. If the model cannot clear the floor, say so."""
 
-    from jev_kit.cli import quickstart
+    from jevkit.cli import quickstart
 
     perfect_floor = {
         "strategy": "majority_class",
@@ -301,9 +301,9 @@ def test_the_project_root_flag_is_honoured(tmp_path, monkeypatch, capsys):
 
     assert main(["-C", str(project), "quickstart", "--data", source]) == 0
 
-    assert os.path.exists(project / "jev.yaml")
+    assert os.path.exists(project / "jevkit.yaml")
     assert os.path.exists(project / "artifacts" / "quickstart.json")
-    assert not (workdir / "jev.yaml").exists()
+    assert not (workdir / "jevkit.yaml").exists()
     assert not (workdir / "model").exists()
     assert "Training results" in capsys.readouterr().out
 
@@ -359,7 +359,7 @@ def test_a_port_collision_does_not_discard_the_training_result(tmp_path):
 
 # -- the run that cannot start ---------------------------------------------
 def test_a_blocked_machine_reports_why_instead_of_measuring_anyway(tmp_path, monkeypatch):
-    from jev_kit.cli import quickstart
+    from jevkit.cli import quickstart
 
     class Blocked:
         status = "NOT_READY"
@@ -379,7 +379,7 @@ def test_a_blocked_machine_reports_why_instead_of_measuring_anyway(tmp_path, mon
 
 
 def test_a_successful_result_serialises_to_plain_types(tmp_path):
-    from jev_kit.cli import quickstart
+    from jevkit.cli import quickstart
 
     result = QuickstartResult(project=str(tmp_path))
     result.step("doctor", "READY", "CPU")

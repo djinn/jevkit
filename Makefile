@@ -3,8 +3,8 @@ PATHSEP := :
 
 # Same source layout the test suite uses (pythonpath in pyproject.toml), so that
 # `make doctor` works in a checkout that was never `pip install`ed. An installed
-# jev-kit is found either way; this only adds the paths in front of it.
-SRC_PATHS := packages/jev-contracts/src:packages/jev-bench/src:packages/jev-kit/src
+# jevkit is found either way; this only adds the paths in front of it.
+SRC_PATHS := packages/jevkit-contracts/src:packages/jevkit-bench/src:packages/jevkit/src
 export PYTHONPATH := $(SRC_PATHS)$(if $(PYTHONPATH),$(PATHSEP)$(PYTHONPATH),)
 
 .PHONY: help test unit integration security regression acceptance lint doctor clean
@@ -51,7 +51,7 @@ lint:
 	fi
 
 doctor:
-	$(PY) -m jev_kit.cli doctor
+	$(PY) -m jevkit.cli doctor
 
 clean:
 	rm -rf .pytest_cache .ruff_cache artifacts bundles

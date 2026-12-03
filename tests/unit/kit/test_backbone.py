@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from jev_kit.backbone import (
+from jevkit.backbone import (
     BackboneNotAvailable,
     CheckpointNotAvailable,
     CheckpointVerificationError,
@@ -18,7 +18,7 @@ from jev_kit.backbone import (
     load_backbone,
     verification_status,
 )
-from jev_kit.backbone.verification import (
+from jevkit.backbone.verification import (
     PINNED_CHECKPOINTS,
     CheckpointPin,
     register_pin,
@@ -135,7 +135,7 @@ def test_matching_pin_but_no_torch_fails_with_install_hint(tmp_path) -> None:
             verification_date="2026-08-20",
         )
     )
-    with pytest.raises(BackboneNotAvailable, match="jev-kit\\[ultrabert\\]"):
+    with pytest.raises(BackboneNotAvailable, match="jevkit\\[ultrabert\\]"):
         load_backbone(ULTRA_BACKBONE, checkpoint_path=str(checkpoint))
 
 

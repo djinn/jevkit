@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from jev_kit.api import ApiConfig, ApiConfigError, DecisionApi
-from jev_kit.api.app import ROUTES
+from jevkit.api import ApiConfig, ApiConfigError, DecisionApi
+from jevkit.api.app import ROUTES
 
 LABELS = ["FRAUD", "PAYMENTS", "GENERAL_SUPPORT"]
 
@@ -70,14 +70,14 @@ def test_api_key_is_not_in_the_representation():
 
 
 def test_config_from_env_with_explicit_arguments_winning(monkeypatch):
-    monkeypatch.setenv("JEV_API_KEY", "environment-key-value")
-    monkeypatch.setenv("JEV_PORT", "9099")
+    monkeypatch.setenv("JEVKIT_API_KEY", "environment-key-value")
+    monkeypatch.setenv("JEVKIT_PORT", "9099")
     config = ApiConfig.from_env()
     assert config.port == 9099
     assert config.api_key == "environment-key-value"
     assert ApiConfig.from_env(port=9100).port == 9100
-    monkeypatch.setenv("JEV_PORT", "not-a-port")
-    with pytest.raises(ApiConfigError, match="JEV_PORT"):
+    monkeypatch.setenv("JEVKIT_PORT", "not-a-port")
+    with pytest.raises(ApiConfigError, match="JEVKIT_PORT"):
         ApiConfig.from_env()
 
 
@@ -387,7 +387,7 @@ def test_no_hand_authored_facts_are_accepted(bundle_directory, tmp_path):
     payload = _decode(result)
     assert payload["error"]["issues"][0]["field"] == "facts"
     assert "provenance" in payload["error"]["message"]
-    assert "jev knowledge compile" in payload["error"]["message"]
+    assert "jevkit knowledge compile" in payload["error"]["message"]
 
 
 # -- metadata -------------------------------------------------------------
@@ -395,7 +395,7 @@ def test_models_reports_what_this_deployment_is_not(api):
     result = api.handle("GET", "/v1/models")
     assert result.status == 200
     payload = _decode(result)
-    assert payload["model_version"].startswith("jev-1.0-")
+    assert payload["model_version"].startswith("jevkit-1.0-")
     assert payload["head"]["mode"] == "single_label"
     assert payload["calibration"]["fitted"] is True
     limitations = " ".join(payload["limitations"])
@@ -405,7 +405,7 @@ def test_models_reports_what_this_deployment_is_not(api):
 def test_health_is_small_and_does_not_leak_the_configuration(api):
     payload = _decode(api.handle("GET", "/v1/health"))
     assert payload["status"] == "ok"
-    assert payload["model_version"].startswith("jev-1.0-")
+    assert payload["model_version"].startswith("jevkit-1.0-")
     assert "calibration" not in payload
     assert "encoder" not in payload
 
@@ -416,9 +416,9 @@ def test_metrics_are_prometheus_text_without_invented_quantiles(api):
     assert result.status == 200
     assert result.content_type.startswith("text/plain")
     text = result.text or ""
-    assert 'jev_http_requests_total{endpoint="/v1/health",status="2xx"}' in text
-    assert "jev_decisions_total" in text
-    assert "jev_sessions_active" in text
+    assert 'jevkit_http_requests_total{endpoint="/v1/health",status="2xx"}' in text
+    assert "jevkit_decisions_total" in text
+    assert "jevkit_sessions_active" in text
     # a summary cannot produce quantiles; claiming them would be a lie
     assert "quantile=" not in text
 

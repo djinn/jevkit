@@ -23,9 +23,9 @@ import os
 
 import pytest
 
-from jev_kit.cli.main import main
-from jev_kit.config import CONFIG_TEMPLATE, dump_yaml, load_config, parse_yaml
-from jev_kit.inference.engine import DecisionEngine
+from jevkit.cli.main import main
+from jevkit.config import CONFIG_TEMPLATE, dump_yaml, load_config, parse_yaml
+from jevkit.inference.engine import DecisionEngine
 
 FROZEN_QUESTION = "my card payment was declined at the store"
 FROZEN_CHOICES = ("FRAUD", "PAYMENTS", "SUPPORT")
@@ -119,7 +119,7 @@ def test_serialisation_is_stable_down_to_the_key_order(engine):
 
 
 def test_a_response_round_trips_through_the_contract_without_changing(engine):
-    from jev_contracts.response import DecisionResponse
+    from jevkit_contracts.response import DecisionResponse
 
     original = engine.decide_text(FROZEN_QUESTION, FROZEN_CHOICES, request_id="req_frozen")
     payload = original.to_dict()
@@ -128,8 +128,8 @@ def test_a_response_round_trips_through_the_contract_without_changing(engine):
 
 
 def test_the_headline_metrics_of_a_seeded_run_are_frozen(project):
-    from jev_kit.cli.train_cmds import evaluate_split
-    from jev_kit.cli.paths import ProjectPaths
+    from jevkit.cli.train_cmds import evaluate_split
+    from jevkit.cli.paths import ProjectPaths
 
     report = evaluate_split(ProjectPaths(project), split="test", write=False)
     for key, expected in FROZEN_METRICS.items():
@@ -141,8 +141,8 @@ def test_the_calibrated_temperature_is_frozen(project, engine):
 
 
 def test_the_per_class_breakdown_keeps_every_class(project):
-    from jev_kit.cli.train_cmds import evaluate_split
-    from jev_kit.cli.paths import ProjectPaths
+    from jevkit.cli.train_cmds import evaluate_split
+    from jevkit.cli.paths import ProjectPaths
 
     report = evaluate_split(ProjectPaths(project), split="test", write=False)
     assert set(report["per_class"]) == set(FROZEN_CHOICES)
@@ -150,7 +150,7 @@ def test_the_per_class_breakdown_keeps_every_class(project):
 
 
 def _write(directory, text: str) -> str:
-    path = os.path.join(str(directory), "jev.yaml")
+    path = os.path.join(str(directory), "jevkit.yaml")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
     return path
@@ -160,7 +160,7 @@ def test_the_configuration_template_round_trips_without_drift(tmp_path):
     """Every project starts from this template; a change to it is a change to
     every project's default behaviour and must fail this test on purpose."""
 
-    path = tmp_path / "jev.yaml"
+    path = tmp_path / "jevkit.yaml"
     path.write_text(CONFIG_TEMPLATE("frozen"), encoding="utf-8")
 
     config = load_config(str(path))
@@ -182,8 +182,8 @@ def test_the_configuration_template_round_trips_without_drift(tmp_path):
 
 
 def test_the_error_payload_shape_is_frozen():
-    from jev_contracts.errors import ErrorCode, ErrorResponse
-    from jev_contracts.validation import Issue
+    from jevkit_contracts.errors import ErrorCode, ErrorResponse
+    from jevkit_contracts.validation import Issue
 
     response = ErrorResponse(
         code=ErrorCode.SCHEMA_VALIDATION_FAILED,

@@ -1,8 +1,8 @@
 # Training
 
 ```bash
-jev train --profile quickstart --resume auto
-jev evaluate --split test
+jevkit train --profile quickstart --resume auto
+jevkit evaluate --split test
 ```
 
 ## What is trained
@@ -44,7 +44,7 @@ abstention threshold is chosen against `decision.target_selective_risk` (default
   shows such a threshold also says what it means.
 
 Accuracy counts an abstention as an incorrect answer; selective accuracy does not.
-`jev evaluate` prints both, so a model that answers 40% of traffic cannot look
+`jevkit evaluate` prints both, so a model that answers 40% of traffic cannot look
 accurate by staying silent.
 
 ## Resuming
@@ -79,7 +79,7 @@ A profile's own budget (see [hardware.md](hardware.md)) applies when
 | `model/` | head, calibration, decision schema, encoder state, audit report, manifest |
 | `artifacts/training_history.json` | per-epoch losses and validation scores, profile, seed, notes |
 | `artifacts/checkpoints/` | resumable epoch checkpoints |
-| `artifacts/evaluation.json` | the last `jev evaluate` report |
+| `artifacts/evaluation.json` | the last `jevkit evaluate` report |
 
 `model/` is **replaced**, not merged, on every training run: an artefact that is
 no longer produced must not linger unverified. The manifest is written last, so an
@@ -94,7 +94,7 @@ Training claims (quickstart profile)
   epoch 2: loss 0.0153, validation macro-F1 1.0000, 0.00s
   epoch 3: loss 0.0103, validation macro-F1 1.0000, 0.00s
 
-Model version: jev-1.0-20261130200550
+Model version: jevkit-1.0-20261130200550
 Parameters: 538
 Training examples: 42 (validation 6)
 Best epoch: 1 (validation macro-F1 1.0000)
@@ -111,11 +111,11 @@ report says that instead of presenting an unfitted temperature as calibration.
 
 ## What to label next
 
-`jev data review` scores a pool of unlabelled requests through the deployed model
+`jevkit data review` scores a pool of unlabelled requests through the deployed model
 and ranks the ones where a human label is worth more than the next hundred:
 
 ```console
-$ jev data review --pool live-questions.jsonl --count 3
+$ jevkit data review --pool live-questions.jsonl --count 3
 Labelling queue: 3 of 4 scored requests (pool 4, skipped 0)
 
 | # | Predicted | Confidence | Score | Why | Question |
@@ -153,9 +153,9 @@ probability.
 
 The first thing to check is not the learning rate.
 
-1. `jev data inspect` - contradictory questions (same text, two labels) put a hard
+1. `jevkit data inspect` - contradictory questions (same text, two labels) put a hard
    ceiling on accuracy, and no model can fit both.
-2. Label imbalance - `jev data inspect` reports the ratio; class weighting is on,
+2. Label imbalance - `jevkit data inspect` reports the ratio; class weighting is on,
    but a class with three examples cannot be learned.
 3. Dataset size - below the profile's floor, results are unstable and the report
    says so.

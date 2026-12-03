@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jevkit-bench"
+version = "0.1.0"
+description = "Vendor-neutral benchmark platform for structured decision models"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Jevkit Engineering" }]
+dependencies = ["jevkit-contracts>=0.1.0"]
+
+[project.optional-dependencies]
+# External model adapters are optional: an offline benchmark run must not need
+# to reach an API, and Jevkit Bench must work with none of them installed.
+openai = ["httpx>=0.27"]
+hf = ["datasets>=2.20", "pyarrow>=16"]
+parquet = ["pyarrow>=16"]
+
+[project.scripts]
+jevkit-bench = "jevkit_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

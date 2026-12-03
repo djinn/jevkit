@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from jev_bench.adapters import (
+from jevkit_bench.adapters import (
     AdapterError,
     CentroidAdapter,
     HttpAdapter,
@@ -18,8 +18,8 @@ from jev_bench.adapters import (
     build_adapter,
     validate_predictions,
 )
-from jev_contracts.decision import DecisionRequest
-from jev_contracts.records import DecisionExample
+from jevkit_contracts.decision import DecisionRequest
+from jevkit_contracts.records import DecisionExample
 
 LABELS = ("FRAUD", "PAYMENTS", "GENERAL_SUPPORT")
 
@@ -289,7 +289,7 @@ def test_build_adapter_unknown_name_lists_the_choices():
 def test_build_adapter_python_spec(tmp_path, monkeypatch):
     module = tmp_path / "custom_adapter.py"
     module.write_text(
-        "from jev_bench.adapters.base import Prediction\n"
+        "from jevkit_bench.adapters.base import Prediction\n"
         "class Adapter:\n"
         "    name = 'custom'\n"
         "    version = '9'\n"

@@ -111,11 +111,11 @@ def test_the_builder_refuses_an_unknown_variant() -> None:
 # -- the entrypoint --------------------------------------------------------
 def _entrypoint(*args: str, product: str) -> subprocess.CompletedProcess[str]:
     environment = dict(os.environ)
-    environment["JEV_PRODUCT"] = product
+    environment["JEVKIT_PRODUCT"] = product
     # The image sets PYTHONPATH; the checkout has to do the same.
     environment["PYTHONPATH"] = os.pathsep.join(
         os.path.join(ROOT, "packages", package, "src")
-        for package in ("jev-contracts", "jev-bench", "jev-kit")
+        for package in ("jevkit-contracts", "jevkit-bench", "jevkit")
     )
     return subprocess.run(
         ["sh", os.path.join(CONTAINERS, "entrypoint.sh"), *args],
@@ -129,13 +129,13 @@ def _entrypoint(*args: str, product: str) -> subprocess.CompletedProcess[str]:
 def test_the_entrypoint_runs_the_kit_cli() -> None:
     result = _entrypoint("--version", product="kit")
     assert result.returncode == 0, result.stderr
-    assert "jev" in result.stdout.lower()
+    assert "jevkit" in result.stdout.lower()
 
 
 def test_the_entrypoint_refuses_an_unknown_product() -> None:
     result = _entrypoint("--help", product="both")
     assert result.returncode == 2
-    assert "unknown JEV_PRODUCT 'both'" in result.stderr
+    assert "unknown JEVKIT_PRODUCT 'both'" in result.stderr
 
 
 def test_the_entrypoint_has_no_network_commands() -> None:
@@ -156,11 +156,11 @@ def test_the_builder_assembles_the_packages_without_caches(tmp_path) -> None:
     report = json.loads(result.stdout)
 
     context = tmp_path / "context"
-    for package in ("jev-contracts", "jev-bench", "jev-kit"):
+    for package in ("jevkit-contracts", "jevkit-bench", "jevkit"):
         assert (context / "packages" / package / "src").is_dir()
     assert (context / "entrypoint.sh").is_file()
     assert (context / "models").is_dir() and (context / "wheels").is_dir()
-    assert report["format"] == "jev-container-context/1"
+    assert report["format"] == "jevkit-container-context/1"
 
     for root, directories, _files in os.walk(context):
         assert "__pycache__" not in directories
@@ -170,11 +170,11 @@ def test_the_builder_assembles_the_packages_without_caches(tmp_path) -> None:
 def test_the_bench_image_carries_no_kit_sources(tmp_path) -> None:
     """Bench must not import Kit at runtime (§40), so its image cannot ship it."""
 
-    result = _assemble(tmp_path, "--product", "bench", "--tag", "jev-bench:1.0-cpu")
+    result = _assemble(tmp_path, "--product", "bench", "--tag", "jevkit-bench:1.0-cpu")
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
-    assert sorted(report["packages"]) == ["jev-bench", "jev-contracts"]
-    assert not (tmp_path / "context" / "packages" / "jev-kit").exists()
+    assert sorted(report["packages"]) == ["jevkit-bench", "jevkit-contracts"]
+    assert not (tmp_path / "context" / "packages" / "jevkit").exists()
 
 
 def test_the_build_command_passes_the_product_and_version(tmp_path) -> None:
@@ -184,8 +184,8 @@ def test_the_build_command_passes_the_product_and_version(tmp_path) -> None:
     command = report["command"]
     assert command[:2] == ["docker", "build"]
     assert "PRODUCT=kit" in command
-    assert "JEV_VERSION=1.0" in command
-    assert report["image"] == "jev-kit:1.0-cpu"
+    assert "JEVKIT_VERSION=1.0" in command
+    assert report["image"] == "jevkit:1.0-cpu"
 
 
 def test_the_builder_refuses_a_directory_it_did_not_create(tmp_path) -> None:

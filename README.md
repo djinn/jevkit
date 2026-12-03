@@ -1,10 +1,10 @@
-# JEV Suite
+# Jevkit Suite
 
 Two independently shippable products for structured decision models.
 
-* **JEV Bench** — *Measure decisions, not promises.* Vendor-neutral evaluation of
+* **Jevkit Bench** — *Measure decisions, not promises.* Vendor-neutral evaluation of
   structured decision quality, latency, memory, cost and reliability.
-* **JEV Kit** — *Your data. Your decisions. Your hardware.* Local training,
+* **Jevkit** — *Your data. Your decisions. Your hardware.* Local training,
   knowledge compilation, stateful context, deterministic recalculation and a
   local inference API on commodity hardware.
 
@@ -24,11 +24,11 @@ Guides: [quickstart](docs/quickstart.md) · [hardware](docs/hardware.md) ·
 
 ```
 packages/
-  jev-contracts/   shared decision, dataset and error contracts (no dependencies)
-  jev-bench/       datasets, metrics, runners, adapters, reports, leaderboards
-  jev-kit/         backbone, decision head, training, calibration, export
-                   (bundles, int8 weights), compiler, context, calculations,
-                   policies, inference, api, monitoring, active learning, cli
+  jevkit-contracts/  shared decision, dataset and error contracts (no dependencies)
+  jevkit-bench/      datasets, metrics, runners, adapters, reports, leaderboards
+  jevkit/            backbone, decision head, training, calibration, export
+                     (bundles, int8 weights), compiler, context, calculations,
+                     policies, inference, api, monitoring, active learning, cli
 benchmarks/        task definitions per family; results live in reports
 tests/             unit, integration, security, regression, acceptance
 containers/        cpu image; cuda and rocm refuse until JEV-002
@@ -55,21 +55,21 @@ packages is enough to run the CLI, the API and the benchmark runner offline.
 | ---------- | ----------- |
 | Air-gapped operation (§27) | No import may touch the network; the offline bundle carries every artefact. |
 | Deterministic responses (§13) | Responses are serialised by code, not by a language model. |
-| Two independent products (§40) | Bench does not import Kit at runtime; Kit advertises an adapter only through `jev_contracts`. |
+| Two independent products (§40) | Bench does not import Kit at runtime; Kit advertises an adapter only through `jevkit_contracts`. |
 | One backbone (§2.1) | UltraBERT 150M only; a dependency-free reference encoder exists for development and CI. |
 | Governance precedence (§31) | Mandatory policy > authoritative facts > calculations > neural score > abstention. |
 
 ## Offline distribution
 
 ```bash
-python3 scripts/build_offline_bundle.py bundles/jev-1.0 \
+python3 scripts/build_offline_bundle.py bundles/jevkit-1.0 \
   --model dist \
   --wheelhouse wheelhouse/ \
   --docs docs/ \
   --licences LICENSE \
   --development
 
-python3 scripts/verify_artifacts.py bundles/jev-1.0
+python3 scripts/verify_artifacts.py bundles/jevkit-1.0
 ```
 
 The bundle follows the SPECS.md §27 layout and verifies itself: `checksums.sha256`
@@ -97,7 +97,7 @@ under `absent` with the reason.
 
 `scripts/build_container.py` assembles the build context (the three source trees,
 the entrypoint, a verified bundle's model and wheelhouse) and builds
-`containers/cpu/Dockerfile` as `jev-kit` or `jev-bench`. The image runs as uid 10001,
+`containers/cpu/Dockerfile` as `jevkit` or `jevkit-bench`. The image runs as uid 10001,
 installs from that context with `--no-index` and needs no network at build time,
 because the runtime has no third-party dependencies.
 
@@ -112,7 +112,7 @@ claimed here.
 ```bash
 make acceptance
 # equivalently:
-python3 scripts/run_acceptance.py --data claims.csv --bundle bundles/jev-1.0 \
+python3 scripts/run_acceptance.py --data claims.csv --bundle bundles/jevkit-1.0 \
   --critical-class CARD_FRAUD --output acceptance/
 ```
 

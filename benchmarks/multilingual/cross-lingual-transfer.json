@@ -1,5 +1,5 @@
 {
-  "format": "jev-task/1",
+  "format": "jevkit-task/1",
   "family": "multilingual",
   "task_id": "multilingual-cross-lingual-transfer",
   "title": "Train in one language, decide in another (customer data)",

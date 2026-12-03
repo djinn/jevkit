@@ -222,12 +222,12 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# JEV Suite working artifacts
-.jev/
+# Jevkit working artifacts
+.jevkit/
 .venv/
 artifacts/
 bundles/
-*.jevbundle
+*.jevkitbundle
 *.safetensors
 checkpoints/
 site/

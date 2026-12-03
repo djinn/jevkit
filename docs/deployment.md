@@ -1,8 +1,8 @@
 # Deployment
 
 ```bash
-jev export --output ./dist
-jev serve --model ./dist --host 127.0.0.1 --port 8080
+jevkit export --output ./dist
+jevkit serve --model ./dist --host 127.0.0.1 --port 8080
 ```
 
 The server is a single process, synchronous, loopback-bound by default. There is
@@ -15,7 +15,7 @@ target is a laptop in a room with no network.
 | ------- | ------- | --- |
 | `host` | `127.0.0.1` | Loopback unless an operator deliberately changes it |
 | `port` | `8080` | `--port 0` binds any free port and reports it |
-| `api_key` | `$JEV_API_KEY` | Required for any non-loopback bind; minimum 16 characters |
+| `api_key` | `$JEVKIT_API_KEY` | Required for any non-loopback bind; minimum 16 characters |
 | `max_body_bytes` | 262144 | Checked before the body is read |
 | `max_batch_size` | 32 | Batches above this are refused, not truncated |
 | `max_concurrent_requests` | 16 | Bounded semaphore; excess requests get a typed 429 |
@@ -33,7 +33,7 @@ The key is compared with `hmac.compare_digest` and never appears in `repr`, in
 `describe()`, in `/v1/health`, in `/v1/metrics`, or in logs.
 
 ```bash
-jev serve --check            # load the bundle, print config and routes, exit
+jevkit serve --check            # load the bundle, print config and routes, exit
 ```
 
 ## Routes (SPECS.md §22)
@@ -93,14 +93,14 @@ Serving compiled knowledge requires `knowledge.enabled: true` and a compiled
 directory:
 
 ```bash
-jev serve --model ./dist --knowledge-dir ./knowledge
+jevkit serve --model ./dist --knowledge-dir ./knowledge
 ```
 
 The learned gate starts at zero scale, so compiled knowledge is cited as evidence
 but changes no decision score until a gate is fitted:
 
 ```console
-$ jev knowledge gate --experimental
+$ jevkit knowledge gate --experimental
 Fitted the knowledge gate for version 1 on the validation split (200 examples)
   macro-F1: 0.8104 -> 0.8602   accuracy: 0.8300 -> 0.8750
   ESCALATE: scale 0.600
@@ -123,7 +123,7 @@ deployment answers, because §32 says customer content is not logged. Drift is
 therefore measured on a window the operator exports:
 
 ```console
-$ jev monitor drift --current live-window.jsonl
+$ jevkit monitor drift --current live-window.jsonl
 Drift: 60 reference decisions (validation split) vs 40 current
 
 | Signal | Reference | Current | Shift | Threshold | Status |
@@ -155,7 +155,7 @@ something else, or distribution plus behaviour. A confidence dip alone is usuall
 harder slice of traffic; a class shift alone can be a marketing campaign.
 
 The report holds counts, class shares and lengths, never the requests.
-`artifacts/drift.json` is the artefact and `jev status` shows its verdict.
+`artifacts/drift.json` is the artefact and `jevkit status` shows its verdict.
 
 ## Metrics (SPECS.md §32)
 
@@ -165,16 +165,16 @@ think it is".
 
 | Signal | Series | Notes |
 |---|---|---|
-| Request volume | `jev_http_requests_total{endpoint,status}` | endpoint is the route template, status a class (`2xx`, `5xx`), never the raw path |
-| Error rate | `jev_http_errors_total{status}`, `jev_http_error_ratio` | the ratio is over the life of the process, not a window; there is no series before the first request |
-| Latency distribution | `jev_http_request_duration_seconds_{bucket,sum,count,max}` | fixed buckets; no quantiles are invented from a summary |
-| Abstention rate | `jev_abstentions_total`, `jev_abstention_ratio` | abstentions over decisions |
-| Class distribution | `jev_decisions_by_class_total{class}` | classes are the model's own labels; `<abstained>` keeps the shares summing to 1 |
-| Confidence drift | `jev_decision_confidence_mean`, `jev_decision_confidence_drift` | drift is the newest 32 decisions minus the 32 before; absent until both windows are full |
-| Knowledge lookup failures | `jev_knowledge_lookups_total`, `jev_knowledge_lookup_failures_total` | a raising lookup also fails the decision, and both facts are recorded |
-| Memory utilisation | `jev_process_resident_memory_bytes`, `jev_process_memory_total_bytes`, `jev_process_memory_utilization_ratio` | process RSS against host physical memory; not a cgroup limit, and the JSON snapshot says which source the number came from |
-| Training progress | `jev_training_progress_ratio`, `jev_training_complete`, `jev_training_progress_age_seconds` | read from the progress file `jev train` writes beside its checkpoints; absent when this process was not told where training runs |
-| Model-version distribution | `jev_model_version_total{version}` | version strings from the bundles that answered |
+| Request volume | `jevkit_http_requests_total{endpoint,status}` | endpoint is the route template, status a class (`2xx`, `5xx`), never the raw path |
+| Error rate | `jevkit_http_errors_total{status}`, `jevkit_http_error_ratio` | the ratio is over the life of the process, not a window; there is no series before the first request |
+| Latency distribution | `jevkit_http_request_duration_seconds_{bucket,sum,count,max}` | fixed buckets; no quantiles are invented from a summary |
+| Abstention rate | `jevkit_abstentions_total`, `jevkit_abstention_ratio` | abstentions over decisions |
+| Class distribution | `jevkit_decisions_by_class_total{class}` | classes are the model's own labels; `<abstained>` keeps the shares summing to 1 |
+| Confidence drift | `jevkit_decision_confidence_mean`, `jevkit_decision_confidence_drift` | drift is the newest 32 decisions minus the 32 before; absent until both windows are full |
+| Knowledge lookup failures | `jevkit_knowledge_lookups_total`, `jevkit_knowledge_lookup_failures_total` | a raising lookup also fails the decision, and both facts are recorded |
+| Memory utilisation | `jevkit_process_resident_memory_bytes`, `jevkit_process_memory_total_bytes`, `jevkit_process_memory_utilization_ratio` | process RSS against host physical memory; not a cgroup limit, and the JSON snapshot says which source the number came from |
+| Training progress | `jevkit_training_progress_ratio`, `jevkit_training_complete`, `jevkit_training_progress_age_seconds` | read from the progress file `jevkit train` writes beside its checkpoints; absent when this process was not told where training runs |
+| Model-version distribution | `jevkit_model_version_total{version}` | version strings from the bundles that answered |
 
 Rules the endpoint keeps:
 
@@ -191,17 +191,17 @@ Rules the endpoint keeps:
 * **No request text.** Only counts, classes, lengths and latencies, per §32's
   "customer content must not be logged by default".
 
-Training progress is written by `jev train` to `artifacts/checkpoints/progress.json`
-(`jev-training-progress/1`) on every epoch, with a final line when the run returns.
-`jev serve` points at `artifacts/checkpoints` when it exists; `--training-dir`
+Training progress is written by `jevkit train` to `artifacts/checkpoints/progress.json`
+(`jevkit-training-progress/1`) on every epoch, with a final line when the run returns.
+`jevkit serve` points at `artifacts/checkpoints` when it exists; `--training-dir`
 overrides it. The `age_seconds` gauge is how an operator distinguishes a run that
 is still working from one that finished yesterday.
 
 ## Int8 export (JEV-025)
 
 ```console
-$ jev export --output ./dist8 --quantize int8
-Exported jev-1.0-20261130120000-int8 to ./dist8
+$ jevkit export --output ./dist8 --quantize int8
+Exported jevkit-1.0-20261130120000-int8 to ./dist8
 
 Quantisation: int8-symmetric
   weight file: 8395 -> 5366 bytes (64% of the full-precision file)
@@ -234,14 +234,14 @@ Three things it deliberately does not do:
 
 Quantising an already-quantised bundle is refused: the error compounds and hides
 inside a smaller file. An ONNX graph is JEV-025's other half and is not
-implemented; `jev export --format onnx` still refuses with the ticket number rather
+implemented; `jevkit export --format onnx` still refuses with the ticket number rather
 than writing a graph nobody here can execute.
 
 ## Shadow evaluation (SPECS.md §33)
 
 ```console
-$ jev shadow --challenger ./dist8 --window window.jsonl
-Shadow: jev-1.0-20261130120000 vs jev-1.0-20261130120000-int8
+$ jevkit shadow --challenger ./dist8 --window window.jsonl
+Shadow: jevkit-1.0-20261130120000 vs jevkit-1.0-20261130120000-int8
 40 requests compared (0 skipped, 40 labelled)
 
 Agreement: 100.0%   decisions changed: 0
@@ -261,7 +261,7 @@ Four things the report deliberately does not do:
 
 * **it does not report latency.** Both models run sequentially in one process, so a
   difference between their timings would measure the order of execution and the
-  state of the caches. `jev evaluate` and the leaderboard measure latency, on named
+  state of the caches. `jevkit evaluate` and the leaderboard measure latency, on named
   hardware.
 * **it does not treat agreement as quality.** A window without labels gets
   agreement and class transitions; a challenger that changes every decision and is
@@ -279,16 +279,16 @@ The promotion rule is written down in `shadow_cmds._recommend`: a clean record
 (challenger wins at least one, loses none, positive accuracy delta, 30+ labelled
 requests) reads `consider_promotion`; a deficit reads `no_action`; a trade reads
 `investigate`. Even `consider_promotion` is a suggestion - serving the challenger
-is `jev serve --model ./dist8`, and rolling back is `jev serve --model ./dist`.
+is `jevkit serve --model ./dist8`, and rolling back is `jevkit serve --model ./dist`.
 
 The report holds counts and transitions, never request text, and lands in
-`artifacts/shadow.json`. `jev status` prints the last verdict with the two versions
+`artifacts/shadow.json`. `jevkit status` prints the last verdict with the two versions
 it compared and how many requests it covered, because a recommendation without its
 date and its versions is advice nobody can check.
 
 ## Offline proof
 
-`jev serve --offline` installs the socket guard for the process lifetime: loopback
+`jevkit serve --offline` installs the socket guard for the process lifetime: loopback
 is allowed, everything else raises and is recorded. The container is still the
 outer control - a process guard does not stop a C extension that opens a socket
 without going through the `socket` module.

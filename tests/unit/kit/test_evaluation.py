@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts.response import DecisionResponse
-from jev_kit.evaluation import evaluate_responses, percentile
+from jevkit_contracts.response import DecisionResponse
+from jevkit.evaluation import evaluate_responses, percentile
 
 
 def _response(decision, confidence, *, probabilities=None, reason_codes=(), latency_ms=1.0):

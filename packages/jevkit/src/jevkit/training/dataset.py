@@ -1,0 +1,119 @@
+"""Turning labelled examples into encoded candidate problems.
+
+The head never sees a question. It sees a text representation and K candidate
+representations, one of which is correct. This module is the only place that
+bridge is built, so training and inference cannot drift apart.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from jevkit_contracts.records import DecisionExample
+
+from ..backbone.base import Encoder, SparseVector
+from ..decision_head.features import CandidateFeatureSpace
+
+
+class EncodingError(ValueError):
+    """Raised when an example cannot be turned into a candidate problem."""
+
+
+@dataclass(frozen=True, slots=True)
+class EncodedExample:
+    example_id: str
+    labels: tuple[str, ...]
+    candidates: tuple[SparseVector, ...]
+    target: str
+    targets: tuple[str, ...]
+    weight: float = 1.0
+
+
+def closed_label_set(examples: Iterable[DecisionExample]) -> tuple[str, ...]:
+    """The union of every label in the dataset, sorted.
+
+    A closed label set is what task-supervised training needs. It is *not*
+    required at inference time - that is the whole point of candidate scoring.
+    """
+
+    seen: dict[str, None] = {}
+    for example in examples:
+        for label in example.labels:
+            seen.setdefault(label, None)
+    return tuple(sorted(seen))
+
+
+def encode_examples(
+    examples: Sequence[DecisionExample],
+    encoder: Encoder,
+    feature_space: CandidateFeatureSpace,
+    *,
+    label_set: Sequence[str] | None = None,
+    mode: str = "single_label",
+) -> list[EncodedExample]:
+    label_set = tuple(label_set) if label_set is not None else closed_label_set(examples)
+    if not label_set:
+        raise EncodingError("cannot encode examples with an empty label set")
+
+    # Every candidate named anywhere must be encodable, not just the ones in the
+    # training label set: a validation split may offer candidates that never
+    # appear as a training target.
+    candidate_labels: dict[str, None] = {label: None for label in label_set}
+    for example in examples:
+        for choice in example.choices or ():
+            candidate_labels.setdefault(choice, None)
+        for label in example.labels:
+            candidate_labels.setdefault(label, None)
+
+    texts = [example.text for example in examples]
+    text_vectors = encoder.encode(texts)
+    ordered_candidates = sorted(candidate_labels)
+    cache = dict(zip(ordered_candidates, encoder.encode(ordered_candidates), strict=True))
+
+    encoded: list[EncodedExample] = []
+    for example, text_vector in zip(examples, text_vectors, strict=True):
+        choices = tuple(example.choices) if example.choices else label_set
+        if mode == "single_label" and len(example.labels) != 1:
+            raise EncodingError(
+                f"example {example.id!r} has {len(example.labels)} labels; single-label "
+                "training needs exactly one, use mode='multi_label' otherwise"
+            )
+        missing = [label for label in example.labels if label not in cache]
+        if missing:
+            raise EncodingError(f"example {example.id!r} has labels outside the label set: {missing}")
+        candidates = tuple(
+            feature_space.build(text_vector, cache[choice]) for choice in choices
+        )
+        encoded.append(
+            EncodedExample(
+                example_id=example.id,
+                labels=choices,
+                candidates=candidates,
+                target=example.labels[0],
+                targets=tuple(example.labels),
+                weight=1.0,
+            )
+        )
+    return encoded
+
+
+def encode_request(
+    text: str,
+    choices: Sequence[str],
+    encoder: Encoder,
+    feature_space: CandidateFeatureSpace,
+) -> tuple[tuple[str, ...], tuple[SparseVector, ...]]:
+    """Encode an ad-hoc question and its candidate decisions (no labels needed)."""
+
+    if not choices:
+        raise EncodingError("at least one candidate is required")
+    text_vector = encoder.encode_one(text)
+    choice_vectors = encoder.encode(list(choices))
+    return (
+        tuple(choices),
+        tuple(feature_space.build(text_vector, vector) for vector in choice_vectors),
+    )
+
+
+__all__ = ["EncodedExample", "EncodingError", "closed_label_set", "encode_examples", "encode_request"]

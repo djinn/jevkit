@@ -12,7 +12,7 @@ import csv
 
 import pytest
 
-from jev_kit.cli.main import main
+from jevkit.cli.main import main
 
 PHRASES = {
     "FRAUD": [
@@ -54,7 +54,7 @@ def write_dataset(path, per_label: int = 20) -> str:
 def trained_project(tmp_path_factory) -> str:
     """A project with splits, a trained bundle and an export, from the real CLI."""
 
-    root = tmp_path_factory.mktemp("jev-api-project")
+    root = tmp_path_factory.mktemp("jevkit-api-project")
     project = str(root / "claims")
     dataset = write_dataset(root / "claims.csv")
     assert main(["init", "claims", "--directory", project]) == 0

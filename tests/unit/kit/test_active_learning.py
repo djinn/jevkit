@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-from jev_kit.active_learning import known_confusions, recommend, tokens
-from jev_kit.cli.main import main
+from jevkit.active_learning import known_confusions, recommend, tokens
+from jevkit.cli.main import main
 
 PHRASES = {
     "FRAUD": ("my credit card was stolen", "unrecognised transaction on my account"),
@@ -103,7 +103,7 @@ def test_the_report_says_rule_disagreement_was_never_measured() -> None:
 def test_the_report_names_the_missing_evaluation_and_the_weights() -> None:
     queue = recommend(_rows(("a", "my card was stolen", "FRAUD", 0.6)))
     notes = "\n".join(queue.to_dict()["notes"])
-    assert "jev evaluate" in notes
+    assert "jevkit evaluate" in notes
     assert queue.to_dict()["weights"]["uncertainty"] == 0.5
 
 
@@ -166,7 +166,7 @@ def _dataset(path, per_label: int = 40) -> str:
 
 @pytest.fixture(scope="module")
 def project(tmp_path_factory):
-    from jev_kit.cli.paths import ProjectPaths
+    from jevkit.cli.paths import ProjectPaths
 
     root = tmp_path_factory.mktemp("review")
     project = root / "claims"
@@ -239,7 +239,7 @@ def test_the_command_needs_a_trained_model(tmp_path, capsys) -> None:
     pool = _pool(tmp_path / "pool.jsonl", ["my card was stolen"])
 
     assert main(["-C", str(project), "data", "review", "--pool", pool]) == 1
-    assert "run 'jev train' first" in capsys.readouterr().err
+    assert "run 'jevkit train' first" in capsys.readouterr().err
 
 
 def test_the_command_refuses_an_unknown_pool_field(project, tmp_path, capsys) -> None:

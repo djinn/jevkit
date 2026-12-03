@@ -15,9 +15,9 @@ from dataclasses import replace
 
 import pytest
 
-from jev_kit.api import ApiConfig, DecisionApi
-from jev_kit.api.metrics import LATENCY_BUCKETS, MetricsRegistry, read_memory, read_training
-from jev_kit.training.progress import (
+from jevkit.api import ApiConfig, DecisionApi
+from jevkit.api.metrics import LATENCY_BUCKETS, MetricsRegistry, read_memory, read_training
+from jevkit.training.progress import (
     PROGRESS_FILENAME,
     ProgressError,
     read_training_progress,
@@ -50,17 +50,17 @@ def test_request_volume_is_counted_per_endpoint_and_status_class():
     registry.record("/v1/decide", 200, 0.02)
     registry.record("/v1/decide", 500, 0.03)
     text = registry.render()
-    assert 'jev_http_requests_total{endpoint="/v1/decide",status="2xx"} 2' in text
-    assert 'jev_http_requests_total{endpoint="/v1/decide",status="5xx"} 1' in text
-    assert "jev_http_errors_total{status=\"5xx\"} 1" in text
-    assert "jev_http_error_ratio 0.333333" in text
+    assert 'jevkit_http_requests_total{endpoint="/v1/decide",status="2xx"} 2' in text
+    assert 'jevkit_http_requests_total{endpoint="/v1/decide",status="5xx"} 1' in text
+    assert "jevkit_http_errors_total{status=\"5xx\"} 1" in text
+    assert "jevkit_http_error_ratio 0.333333" in text
 
 
 def test_no_error_ratio_before_anything_has_been_served():
     # 0 errors out of 0 requests is not "no errors"; it is no denominator.
     text = MetricsRegistry().render()
-    assert "jev_http_error_ratio" not in text
-    assert "jev_http_errors_total" in text
+    assert "jevkit_http_error_ratio" not in text
+    assert "jevkit_http_errors_total" in text
 
 
 # -- latency --------------------------------------------------------------
@@ -72,7 +72,7 @@ def test_latency_is_a_histogram_of_measured_requests():
     buckets = {
         line.split('le="')[1].split('"')[0]: int(line.rsplit(" ", 1)[1])
         for line in text.splitlines()
-        if line.startswith("jev_http_request_duration_seconds_bucket")
+        if line.startswith("jevkit_http_request_duration_seconds_bucket")
     }
     counts = [buckets[str(edge)] for edge in LATENCY_BUCKETS]
     # cumulative: a request slower than 25 ms is also slower than 50 ms
@@ -82,8 +82,8 @@ def test_latency_is_a_histogram_of_measured_requests():
     assert buckets["0.025"] == 3
     # the 30 s request is outside every edge, so it lands in +Inf only
     assert buckets[str(LATENCY_BUCKETS[-1])] == 4
-    assert "jev_http_request_duration_seconds_count 5" in text
-    assert "jev_http_request_duration_seconds_max 30.0" in text
+    assert "jevkit_http_request_duration_seconds_count 5" in text
+    assert "jevkit_http_request_duration_seconds_max 30.0" in text
 
 
 def test_a_summary_is_not_turned_into_quantiles():
@@ -113,9 +113,9 @@ def test_abstention_rate_and_class_distribution_come_from_the_engine(api):
         json.dumps({"question": "my card was stolen", "choices": LABELS}).encode(),
     )
     text = _text(api)
-    assert "jev_abstention_ratio" in text
-    assert "jev_decisions_by_class_total{" in text
-    assert "jev_model_version_total{version=" in text
+    assert "jevkit_abstention_ratio" in text
+    assert "jevkit_decisions_by_class_total{" in text
+    assert "jevkit_model_version_total{version=" in text
     stats = api.engine.stats
     assert sum(stats.classes.values()) == stats.decisions
     assert sum(stats.versions.values()) == stats.decisions
@@ -128,8 +128,8 @@ def test_an_abstention_is_counted_as_its_own_class(api):
     assert response.abstained is True
     assert engine.stats.classes["<abstained>"] == 1
     text = _text(api)
-    assert 'jev_decisions_by_class_total{class="<abstained>") ' not in text
-    assert 'jev_decisions_by_class_total{class="<abstained>"} 1' in text
+    assert 'jevkit_decisions_by_class_total{class="<abstained>") ' not in text
+    assert 'jevkit_decisions_by_class_total{class="<abstained>"} 1' in text
 
 
 # -- confidence drift -----------------------------------------------------
@@ -138,8 +138,8 @@ def test_confidence_drift_is_withheld_until_two_windows_exist(api):
     for _ in range(10):
         engine.decide_text("my card was stolen", LABELS)
     text = _text(api)
-    assert "jev_decision_confidence_mean" in text
-    assert "jev_decision_confidence_drift" not in text
+    assert "jevkit_decision_confidence_mean" in text
+    assert "jevkit_decision_confidence_drift" not in text
     confidence = engine.stats.confidence_summary()
     assert confidence["drift"] is None
     assert "needs 64 decisions" in confidence["note"]
@@ -152,7 +152,7 @@ def test_confidence_drift_appears_once_both_windows_are_full(api):
     confidence = engine.stats.confidence_summary()
     assert confidence["drift"] is not None
     assert confidence["samples"] == 64
-    assert "jev_decision_confidence_drift" in _text(api)
+    assert "jevkit_decision_confidence_drift" in _text(api)
 
 
 def test_confidence_drift_is_a_difference_of_two_window_means(api):
@@ -179,8 +179,8 @@ def test_a_knowledge_lookup_that_raises_is_counted(api):
     assert api.engine.stats.knowledge_lookups == 1
     assert api.engine.stats.knowledge_failures == 1
     text = _text(api)
-    assert "jev_knowledge_lookups_total 1" in text
-    assert "jev_knowledge_lookup_failures_total 1" in text
+    assert "jevkit_knowledge_lookups_total 1" in text
+    assert "jevkit_knowledge_lookup_failures_total 1" in text
 
 
 def test_a_successful_knowledge_lookup_is_not_a_failure(api):
@@ -197,7 +197,7 @@ def test_memory_is_reported_with_the_source_of_the_number():
         # only a peak is available off Linux; the payload has to say so
         assert memory["peak"] is True
     text = MetricsRegistry().render()
-    assert "jev_process_resident_memory_bytes" in text
+    assert "jevkit_process_resident_memory_bytes" in text
     if memory["total_bytes"]:
         assert memory["utilization"] is not None
 
@@ -207,9 +207,9 @@ def test_training_progress_is_absent_when_no_directory_is_configured():
     training = read_training(None)
     assert training["available"] is False
     assert training["progress"] is None
-    assert "jev train" in training["reason"]
+    assert "jevkit train" in training["reason"]
     text = MetricsRegistry().render()
-    assert "jev_training_progress_ratio" not in text
+    assert "jevkit_training_progress_ratio" not in text
 
 
 def test_the_trainer_records_progress_beside_its_checkpoints(trained_project):
@@ -226,9 +226,9 @@ def test_serving_reports_the_recorded_training_run(trained_project, bundle_direc
     directory = os.path.join(trained_project, "artifacts", "checkpoints")
     api = DecisionApi.from_bundle(bundle_directory, config=ApiConfig(training_directory=directory))
     text = _text(api)
-    assert "jev_training_progress_ratio 1.0" in text
-    assert "jev_training_complete 1" in text
-    assert "jev_training_progress_age_seconds" in text
+    assert "jevkit_training_progress_ratio 1.0" in text
+    assert "jevkit_training_complete 1" in text
+    assert "jevkit_training_progress_age_seconds" in text
     snapshot = api.metrics.snapshot(engine=api.engine, training_directory=directory)
     assert snapshot["training"]["progress"]["epochs"] == 2
 
@@ -239,8 +239,8 @@ def test_an_unfinished_run_reports_partial_progress(tmp_path):
     assert training["progress"]["ratio"] == 0.25
     assert training["progress"]["complete"] is False
     text = MetricsRegistry().render(training_directory=str(tmp_path))
-    assert "jev_training_progress_ratio 0.25" in text
-    assert "jev_training_complete 0" in text
+    assert "jevkit_training_progress_ratio 0.25" in text
+    assert "jevkit_training_complete 0" in text
 
 
 def test_a_corrupt_progress_file_is_reported_rather_than_ignored(tmp_path):
@@ -250,14 +250,14 @@ def test_a_corrupt_progress_file_is_reported_rather_than_ignored(tmp_path):
     assert training["progress"] is None
     assert "could not be read" in training["reason"]
     # and no ratio is invented in its place
-    assert "jev_training_progress_ratio" not in MetricsRegistry().render(
+    assert "jevkit_training_progress_ratio" not in MetricsRegistry().render(
         training_directory=str(tmp_path)
     )
 
 
 def test_a_progress_file_for_another_format_is_refused(tmp_path):
-    (tmp_path / PROGRESS_FILENAME).write_text('{"format": "jev-other/9"}', encoding="utf-8")
-    with pytest.raises(ProgressError, match="jev-training-progress/1"):
+    (tmp_path / PROGRESS_FILENAME).write_text('{"format": "jevkit-other/9"}', encoding="utf-8")
+    with pytest.raises(ProgressError, match="jevkit-training-progress/1"):
         read_training_progress(str(tmp_path))
 
 

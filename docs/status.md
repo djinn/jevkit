@@ -26,30 +26,30 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 
 | Area | State | Evidence |
 | ---- | ----- | -------- |
-| Contracts (`jev-contracts`) | Implemented | `tests/unit/contracts` |
+| Contracts (`jevkit-contracts`) | Implemented | `tests/unit/contracts` |
 | Reference encoder, decision head, training, calibration | Implemented; reference encoder only | `tests/unit/kit/test_training.py`, `test_calibration.py` |
-| Data import, inspect, leakage-safe split, manifest | Implemented (in `jev-bench`, used by `jev data`) | `tests/unit/bench`, `test_cli.py` |
-| `jev.yaml` project contract | Implemented; refuses claims it cannot honour | `test_config.py` |
+| Data import, inspect, leakage-safe split, manifest | Implemented (in `jevkit-bench`, used by `jevkit data`) | `tests/unit/bench`, `test_cli.py` |
+| `jevkit.yaml` project contract | Implemented; refuses claims it cannot honour | `test_config.py` |
 | CLI: doctor, init, data (import/inspect/split/review), train, evaluate, export, serve, quickstart, knowledge, monitor, shadow, status | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py`, `test_shadow.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
 | Observability metrics (§32) | Implemented; ten signals, three of them conditional | `tests/unit/kit/test_metrics.py` |
 | Streaming sessions (§19.3) | Implemented; all seven acceptance rows exercised | `tests/integration/test_streaming_acceptance.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |
-| Drift detection (`jev monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
-| Shadow evaluation (`jev shadow`, §33) | Implemented; offline champion-challenger on an exported window | `tests/unit/kit/test_shadow.py` |
-| Active learning (`jev data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
-| Learned knowledge gate (`jev knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
+| Drift detection (`jevkit monitor drift`) | Implemented; measured on an exported window, not a log | `tests/unit/kit/test_drift.py` |
+| Shadow evaluation (`jevkit shadow`, §33) | Implemented; offline champion-challenger on an exported window | `tests/unit/kit/test_shadow.py` |
+| Active learning (`jevkit data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
+| Learned knowledge gate (`jevkit knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
 | Task definitions (`benchmarks/`) | Implemented; six families, every task names its blocker | `tests/unit/bench/test_tasks.py` |
 | Multilingual tasks (JEV-023) | Descriptors only; no number exists, the reference encoder is English-only | `benchmarks/multilingual/` |
 | Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |
 | Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |
-| Python SDK (`from jev import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
+| Python SDK (`from jevkit import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
 | Leaderboard, Pareto front (§10.1) | Implemented; no verified suite to fill it | `tests/unit/bench/test_leaderboard.py` |
 | Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
 | Int8 weight quantisation | Implemented; reports size, error and decision agreement, never a speedup | `tests/unit/kit/test_quantization.py` |
-| ONNX export | Not implemented; `jev export --format onnx` refuses with the ticket | JEV-025 |
+| ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
 
 ## What the numbers mean
@@ -99,7 +99,7 @@ the tests. `make doctor` runs the hardware diagnostics the quickstart shows.
    held in memory, not over a stored history: a restart forgets both. It is a
    serving-time signal, not the §33.1 drift report, which compares exported windows
    and is the one that recommends retraining. Training progress is read from the
-   file `jev train` writes, so a serving process that was never pointed at a
+   file `jevkit train` writes, so a serving process that was never pointed at a
    training directory reports nothing rather than 0%.
 6. `make lint` prefers `ruff` and falls back to `scripts/check_style.py` (parse,
    unused imports, bare except, stray print) when it is not installed. The fallback

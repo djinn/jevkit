@@ -4,17 +4,17 @@ From a labelled CSV to a served decision model, on one machine, without a networ
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e packages/jev-contracts -e packages/jev-bench -e packages/jev-kit
+pip install -e packages/jevkit-contracts -e packages/jevkit-bench -e packages/jevkit
 
-jev doctor
-jev quickstart --data claims.csv --directory claims
+jevkit doctor
+jevkit quickstart --data claims.csv --directory claims
 ```
 
-`jev doctor` prints what the machine can do and, where it cannot tell, says
+`jevkit doctor` prints what the machine can do and, where it cannot tell, says
 `unknown` rather than guessing:
 
 ```
-JEV Hardware Diagnostics
+Jevkit Hardware Diagnostics
 
 Platform: Linux x86_64
 Python: 3.13.5
@@ -24,7 +24,7 @@ Accelerator detail: torch is not installed
 Offline dependencies: Available (no third-party runtime dependencies)
 Training profile: Quickstart
 Recommended precision: FP32
-Estimated memory: Pending workload analysis (jev train reports measured peak RSS)
+Estimated memory: Pending workload analysis (jevkit train reports measured peak RSS)
 Storage: 848.6 GB free at /home/ss/jevkit
 Model artifacts: None (no exported model in this project)
 
@@ -35,7 +35,7 @@ Backbones:
 Status: READY
 ```
 
-`jev quickstart` runs nine steps and prints the SPECS.md §21.1 report. It is
+`jevkit quickstart` runs nine steps and prints the SPECS.md §21.1 report. It is
 orchestration: each step calls the same function the standalone command calls.
 
 ```
@@ -48,9 +48,9 @@ orchestration: each step calls the same function the standalone command calls.
       epoch 1: loss 0.2876, validation macro-F1 1.0000
       epoch 2: loss 0.0153, validation macro-F1 1.0000
       epoch 3: loss 0.0103, validation macro-F1 1.0000
-[7/9] trained jev-1.0-20261130200550 (538 parameters, 0.0s)
+[7/9] trained jevkit-1.0-20261130200550 (538 parameters, 0.0s)
 [8/9] evaluation: validation macro-F1 1.0000, test macro-F1 1.0000
-[9/9] exported and verified jev-1.0-20261130200550
+[9/9] exported and verified jevkit-1.0-20261130200550
 
 # Training results
 
@@ -75,25 +75,25 @@ Read the report as follows.
   baseline still prints both numbers and lists what to look at: contradictory
   labels, class imbalance, dataset size.
 * **What this report does not say** lists the caveats. With the reference encoder
-  it says the numbers are not comparable to published JEV results; below 50
+  it says the numbers are not comparable to published Jevkit results; below 50
   training examples it says the dataset is under the quickstart profile's floor.
 
 ## The same journey by hand
 
 ```bash
-jev init claims
-jev data import claims.csv
-jev data inspect
-jev data split
-jev train
-jev evaluate --split test
-jev export --output ./dist
-jev serve --model ./dist --port 8080
+jevkit init claims
+jevkit data import claims.csv
+jevkit data inspect
+jevkit data split
+jevkit train
+jevkit evaluate --split test
+jevkit export --output ./dist
+jevkit serve --model ./dist --port 8080
 ```
 
 Every command takes `--json` and prints the same numbers as its text output. Each
-step is repeatable: `jev data split` records the seed and the split hashes, and
-`jev train` replaces the model directory rather than merging into it.
+step is repeatable: `jevkit data split` records the seed and the split hashes, and
+`jevkit train` replaces the model directory rather than merging into it.
 
 ## Asking it a question
 
@@ -106,7 +106,7 @@ curl -s localhost:8080/v1/decide -H 'Content-Type: application/json' -d '{
 
 ```json
 {"abstained": false, "confidence": 1.0, "decision": "PAYMENTS",
- "model_version": "jev-1.0-20261130200550",
+ "model_version": "jevkit-1.0-20261130200550",
  "probabilities": {"FRAUD": 0.0, "PAYMENTS": 1.0, "SUPPORT": 0.0},
  "reason_codes": [], "schema_version": "1.0"}
 ```
@@ -118,7 +118,7 @@ same bytes, which is what makes a decision auditable.
 
 ```
 claims/
-├── jev.yaml                  project configuration (edit this, not the defaults)
+├── jevkit.yaml                  project configuration (edit this, not the defaults)
 ├── data/raw/examples.jsonl   canonical imported examples
 ├── data/splits/*.jsonl       train / validation / test
 ├── data/dataset_manifest.json hashes, counts, split provenance
@@ -133,13 +133,13 @@ claims/
 
 | Question | Command | Guide |
 | -------- | ------- | ----- |
-| Is the model still appropriate for the traffic? | `jev monitor drift --current window.jsonl` | [deployment](deployment.md#drift-specsmd-331) |
-| Which examples should we label next? | `jev data review --pool pool.jsonl --count 50` | [training](training.md#what-to-label-next) |
-| Can compiled knowledge move a decision? | `jev knowledge gate` | [deployment](deployment.md) |
+| Is the model still appropriate for the traffic? | `jevkit monitor drift --current window.jsonl` | [deployment](deployment.md#drift-specsmd-331) |
+| Which examples should we label next? | `jevkit data review --pool pool.jsonl --count 50` | [training](training.md#what-to-label-next) |
+| Can compiled knowledge move a decision? | `jevkit knowledge gate` | [deployment](deployment.md) |
 | What is this deployment doing right now? | `GET /v1/metrics` | [deployment](deployment.md#metrics-specsmd-32) |
-| Can the model ship smaller? | `jev export --quantize int8 --output ./dist8` | [deployment](deployment.md#int8-export-jev-025) |
-| Is the new model better than the one serving? | `jev shadow --challenger ./dist2 --window window.jsonl` | [deployment](deployment.md#shadow-evaluation-specsmd-33) |
-| Which model should we run? | `jev-bench leaderboard --report ...` | [benchmarking](benchmarking.md) |
+| Can the model ship smaller? | `jevkit export --quantize int8 --output ./dist8` | [deployment](deployment.md#int8-export-jev-025) |
+| Is the new model better than the one serving? | `jevkit shadow --challenger ./dist2 --window window.jsonl` | [deployment](deployment.md#shadow-evaluation-specsmd-33) |
+| Which model should we run? | `jevkit-bench leaderboard --report ...` | [benchmarking](benchmarking.md) |
 
 Each of those answers a question the product can actually measure, and each says
 what it cannot measure on this data.
@@ -148,8 +148,8 @@ what it cannot measure on this data.
 
 | Symptom | Cause | Fix |
 | ------- | ----- | --- |
-| `no jev.yaml in ...` | not inside a project | `jev init <name>` or `-C <project>` |
-| `jev data ...` asks for `jev-bench` | Kit does not ship a second splitter | `pip install jev-bench` (or `pip install 'jev-kit[bench]'`) |
-| `no model at ./model` | nothing trained yet | `jev train` before `jev serve` |
-| `refusing to bind 0.0.0.0 without an API key` | off-loopback binding needs a token | `export JEV_API_KEY=...` (16+ characters) |
+| `no jevkit.yaml in ...` | not inside a project | `jevkit init <name>` or `-C <project>` |
+| `jevkit data ...` asks for `jevkit-bench` | Kit does not ship a second splitter | `pip install jevkit-bench` (or `pip install 'jevkit[bench]'`) |
+| `no model at ./model` | nothing trained yet | `jevkit train` before `jevkit serve` |
+| `refusing to bind 0.0.0.0 without an API key` | off-loopback binding needs a token | `export JEVKIT_API_KEY=...` (16+ characters) |
 | Report says the model did not beat the baseline | more epochs will not help | add data, review contradictory labels, check the candidate set |

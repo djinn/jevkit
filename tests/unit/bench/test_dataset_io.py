@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from jev_bench.datasets import io as dataset_io
-from jev_bench.datasets.io import DatasetFormatError, load_examples, read_csv, read_jsonl, write_jsonl
+from jevkit_bench.datasets import io as dataset_io
+from jevkit_bench.datasets.io import DatasetFormatError, load_examples, read_csv, read_jsonl, write_jsonl
 
 
 def test_csv_import_matches_spec_example(tmp_path) -> None:
@@ -49,7 +49,7 @@ def test_parquet_without_extra_says_how_to_install(tmp_path, monkeypatch) -> Non
     path.write_bytes(b"PAR1")
     monkeypatch.setitem(__import__("sys").modules, "pyarrow", None)
     monkeypatch.setitem(__import__("sys").modules, "pyarrow.parquet", None)
-    with pytest.raises(DatasetFormatError, match="jev-bench\\[parquet\\]"):
+    with pytest.raises(DatasetFormatError, match="jevkit-bench\\[parquet\\]"):
         load_examples(str(path))
 
 
@@ -68,7 +68,7 @@ def test_dedupe_drops_paraphrased_spacing_and_case(tmp_path) -> None:
     examples = read_csv(_write_csv(tmp_path))
     duplicated = list(examples) + list(examples[:1])
     # same text, different id: still a duplicate for leakage purposes
-    from jev_contracts.records import DecisionExample
+    from jevkit_contracts.records import DecisionExample
 
     duplicated.append(DecisionExample(id="zz", question="ROUTE THIS request", context="my card was declined", labels=("CARD_PAYMENT",)))
     assert len(dataset_io.dedupe(duplicated)) == len(examples)

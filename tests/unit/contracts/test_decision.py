@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from jev_contracts import DecisionRequest, DecisionType, ReasonCode, SchemaError
-from jev_contracts.decision import validate_reason_codes
+from jevkit_contracts import DecisionRequest, DecisionType, ReasonCode, SchemaError
+from jevkit_contracts.decision import validate_reason_codes
 
 
 def test_valid_request_round_trips_through_dict() -> None:
