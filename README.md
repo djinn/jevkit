@@ -10,6 +10,12 @@ Two independently shippable products for structured decision models.
 
 The specification both products are built against is [`SPECS.md`](SPECS.md).
 
+> **Naming.** The product is **Jevkit** - one word, no space. `SPECS.md` predates
+> the rename and still uses the working name throughout, and the ticket numbers
+> (`JEV-002`, `JEV-025`, ...) keep their original prefix because they identify rows
+> of that document rather than anything user-facing. Everything you run, import or
+> deploy says `jevkit`.
+
 > **Status: pre-alpha.** Nothing in this repository is certified. The 60-minute
 > release promise, the UltraBERT backbone and the compiled-knowledge promotion
 > criteria are targets, not measurements. See [`docs/status.md`](docs/status.md)
