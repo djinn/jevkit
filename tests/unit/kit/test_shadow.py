@@ -304,3 +304,16 @@ def test_an_unlabelled_window_is_compared_on_agreement_alone(tmp_path, champion,
                  "--no-write"]) == 0
     out = capsys.readouterr().out
     assert "Accuracy: not measured" in out
+
+
+def test_status_reports_the_last_shadow_run(tmp_path, champion, challenger, capsys):
+    root = str(tmp_path / "claims")
+    os.makedirs(os.path.join(root, "artifacts"), exist_ok=True)
+    window = _window(tmp_path / "w.jsonl")
+    assert main(["-C", root, "shadow", "--champion", champion, "--challenger", challenger,
+                 "--window", window]) == 0
+    capsys.readouterr()
+    assert main(["-C", root, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "Shadow:" in out
+    assert "agreement" in out

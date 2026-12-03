@@ -771,6 +771,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         "dataset_manifest": os.path.exists(paths.dataset_manifest),
         "model": None,
         "drift": None,
+        "shadow": None,
         "notes": list(config.warnings()) if config else [],
     }
     if os.path.isdir(paths.model_dir):
@@ -792,6 +793,21 @@ def _cmd_status(args: argparse.Namespace) -> int:
             }
         except (OSError, ValueError) as exc:  # a broken report is a status, not a crash
             payload["drift"] = {"error": str(exc), "path": drift_path}
+    shadow_path = os.path.join(paths.artifacts_dir, "shadow.json")
+    if os.path.exists(shadow_path):
+        try:
+            with open(shadow_path, encoding="utf-8") as handle:
+                stored_shadow = json.load(handle)
+            payload["shadow"] = {
+                "recommendation": stored_shadow.get("recommendation"),
+                "champion_version": stored_shadow.get("champion_version"),
+                "challenger_version": stored_shadow.get("challenger_version"),
+                "requests": stored_shadow.get("requests"),
+                "agreement": stored_shadow.get("agreement"),
+                "path": shadow_path,
+            }
+        except (OSError, ValueError) as exc:
+            payload["shadow"] = {"error": str(exc), "path": shadow_path}
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
         return 0
@@ -816,6 +832,18 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print(
             f"Drift: {drift['recommendation'].replace('_', ' ')} "
             f"({drift['reference_n']} reference vs {drift['current_n']} current decisions)"
+        )
+    shadow = payload["shadow"]
+    if shadow and "error" in shadow:
+        print(f"Shadow: report unreadable ({shadow['error']})")
+    elif shadow:
+        # Deliberately no promotion verdict: the last shadow run compared two
+        # bundles that may since have been retired, and a status line that says
+        # "promote" without saying "as of when" is advice with no date on it.
+        print(
+            f"Shadow: {shadow['challenger_version']} vs {shadow['champion_version']} - "
+            f"{shadow['recommendation'].replace('_', ' ')} "
+            f"({shadow['requests']} requests, {shadow['agreement']:.1%} agreement)"
         )
     _print_notes(payload["notes"])
     return 0

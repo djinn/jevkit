@@ -282,7 +282,9 @@ requests) reads `consider_promotion`; a deficit reads `no_action`; a trade reads
 is `jev serve --model ./dist8`, and rolling back is `jev serve --model ./dist`.
 
 The report holds counts and transitions, never request text, and lands in
-`artifacts/shadow.json`.
+`artifacts/shadow.json`. `jev status` prints the last verdict with the two versions
+it compared and how many requests it covered, because a recommendation without its
+date and its versions is advice nobody can check.
 
 ## Offline proof
 
