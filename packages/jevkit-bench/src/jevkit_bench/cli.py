@@ -121,6 +121,12 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--train-data", default=None, help="training split for adapters that train")
     parser.add_argument("--endpoint", default=None, help="HTTP endpoint for remote models")
     parser.add_argument("--api-key", default=None, help="bearer token for remote models")
+    parser.add_argument(
+        "--remote-model",
+        default=None,
+        help="model name to ask when the adapter speaks SystemOne (default: jev-latest); "
+        "Jevkit deployments ignore it and answer with the version they are serving",
+    )
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--split", default="test")
     parser.add_argument("--repeats", type=int, default=3)
@@ -151,6 +157,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         endpoint=args.endpoint,
         api_key=args.api_key,
         batch_size=args.batch_size,
+        remote_model=args.remote_model,
     )
     config = _config(args)
     with _guard(args.offline) as guard:
@@ -186,6 +193,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             endpoint=endpoint or args.endpoint,
             api_key=args.api_key,
             batch_size=args.batch_size,
+            remote_model=args.remote_model,
         )
     config = _config(args)
     with _guard(args.offline) as guard:
@@ -364,6 +372,10 @@ def _cmd_adapters(args: argparse.Namespace) -> int:
     print("  tfidf-centroid  TF-IDF centroid classifier (classical baseline)")
     print("  local-jev       Jevkit served over HTTP (--endpoint)")
     print("  http            any model speaking the decision contract (--endpoint)")
+    print(
+        "  systemone       any model speaking the SystemOne contract: Jev, Clef or a Jevkit "
+        "deployment with --systemone (--endpoint, --remote-model)"
+    )
     print("  python:module:factory   a custom adapter implementing the contract")
     return EXIT_OK
 
