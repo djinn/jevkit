@@ -92,9 +92,16 @@ def test_every_route_in_the_specification_exists():
         "DELETE /v1/sessions/{session_id}",
         "POST /v1/knowledge/update",
         "GET /v1/models",
+        "POST /v1/systemone",
         "GET /v1/health",
         "GET /v1/metrics",
     }
+
+
+def test_the_systemone_route_is_not_reachable_unless_it_was_asked_for(api):
+    assert api.handle("POST", "/v1/systemone", b'{"model": "x", "state": "y"}').status == 404
+    assert "POST /v1/systemone" not in api.routes()
+    assert "POST /v1/decide" in api.routes()
 
 
 def test_decide_returns_the_structured_contract(api):

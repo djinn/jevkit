@@ -38,11 +38,17 @@ from jevkit_contracts.validation import (
     reject_unknown_keys,
 )
 
+from ..compat.systemone import (
+    SYSTEMONE_PATH,
+    SystemOneError,
+    answer_systemone,
+    model_document,
+)
 from ..compiler.artifact import KnowledgeError, KnowledgeStore
 from ..context.session import SessionRegistry, WindowConfig
 from ..export.bundle import build_encoder, load_bundle
 from ..inference.engine import DecisionEngine, EngineError
-from .config import ApiConfig
+from .config import ApiConfig, ApiConfigError
 from .metrics import MetricsRegistry
 
 __all__ = ["ApiError", "ApiResult", "DecisionApi", "ROUTES"]
@@ -59,10 +65,17 @@ ROUTES: tuple[tuple[str, str], ...] = (
     ("DELETE", "/v1/sessions/{session_id}"),
     ("POST", "/v1/knowledge/update"),
     ("GET", "/v1/models"),
+    ("POST", SYSTEMONE_PATH),
     ("GET", "/v1/health"),
     ("GET", "/v1/metrics"),
 )
-"""The §22 surface. Anything else is a 404, not a redirect to documentation."""
+"""The §22 surface, plus the opt-in SystemOne route (JEV-029).
+
+``POST /v1/systemone`` is only reachable when ``ApiConfig.systemone`` is set: a
+deployment that did not ask for compatibility answers 404 there, because an
+endpoint that answers "this deployment cannot do that" to every request is a
+worse answer than one that is not there.
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,9 +177,24 @@ class DecisionApi:
     metrics: MetricsRegistry = field(default_factory=MetricsRegistry)
     sessions: SessionRegistry = field(init=False)
     knowledge: KnowledgeStore | None = field(default=None)
+    known_labels: tuple[str, ...] = ()
+    release_date: str = ""
     started_at: float = field(default_factory=time.time)
 
     def __post_init__(self) -> None:
+        if self.config.systemone:
+            missing = []
+            if not self.known_labels:
+                missing.append("the labels it was trained on (decision_schema.json)")
+            if not self.release_date:
+                missing.append("its release date (model_manifest.json created_at)")
+            if missing:
+                raise ApiConfigError(
+                    "SystemOne compatibility needs " + " and ".join(missing) + ": without them "
+                    "every question would be refused for reasons the client cannot act on, "
+                    "which is worse than not starting. Serve a bundle directory rather than a "
+                    "bare engine."
+                )
         window = WindowConfig(persist=self.config.sessions_path != ":memory:")
         self.sessions = SessionRegistry(
             path=self.config.sessions_path,
@@ -197,7 +225,12 @@ class DecisionApi:
             knowledge_version=contents.knowledge_version,
             knowledge=_knowledge_provider(resolved, encoder),
         )
-        return cls(engine=engine, config=resolved)
+        return cls(
+            engine=engine,
+            config=resolved,
+            known_labels=contents.known_labels,
+            release_date=contents.release_date,
+        )
 
     # -- the entry point -------------------------------------------------
     def handle(
@@ -240,6 +273,10 @@ class DecisionApi:
             result = ApiError(
                 ErrorCode.KNOWLEDGE_VERSION_UNKNOWN, str(exc)
             ).to_result()
+        except SystemOneError as exc:
+            # The handler maps these itself; this is the backstop for a request
+            # that reaches the contract through some path not written yet.
+            result = _systemone_error(exc)
         except Exception:
             # Never leak an internal message: it can contain request content.
             LOGGER.exception("unhandled API failure on %s %s", method, split.path)
@@ -253,6 +290,8 @@ class DecisionApi:
     def _route(self, method: str, segments: Sequence[str]) -> tuple[_Route, dict[str, str]]:
         allowed: list[str] = []
         for route in _ROUTES:
+            if route.template == SYSTEMONE_PATH and not self.config.systemone:
+                continue
             params = route.match(segments)
             if params is None:
                 continue
@@ -292,6 +331,15 @@ class DecisionApi:
                 "the supplied token is not valid",
                 headers=(("WWW-Authenticate", "Bearer"),),
             )
+
+    def routes(self) -> list[str]:
+        """The routes this deployment answers, as ``METHOD /path`` strings."""
+
+        return [
+            f"{method} {template}"
+            for method, template in ROUTES
+            if template != SYSTEMONE_PATH or self.config.systemone
+        ]
 
     def _options(self, params: dict[str, str], body: bytes, query: Mapping[str, Any]) -> ApiResult:
         return ApiResult(status=204, payload=None, headers=(("Allow", "GET, POST, DELETE"),))
@@ -485,7 +533,50 @@ class DecisionApi:
         )
 
     def _v1_models(self, params: dict[str, str], body: bytes, query: Mapping[str, Any]) -> ApiResult:
-        return ApiResult(status=200, payload=self.describe_model())
+        payload = self.describe_model()
+        if self.config.systemone:
+            # The SystemOne model list is a different document with the same path:
+            # a client written against Jev asks this endpoint what it may pass as
+            # ``model``, so in compatibility mode it gets that list. The Jevkit
+            # description stays in the same body under the keys it already has,
+            # because dropping it would take the limitations with it.
+            payload["models"] = self.systemone_models()["models"]
+        return ApiResult(status=200, payload=payload)
+
+    def systemone_models(self) -> dict[str, Any]:
+        """The ``GET /v1/models`` document a Jev or Clef client expects."""
+
+        labels = ", ".join(self.known_labels)
+        description = (
+            f"Jevkit deployment of a trained text classifier ({labels}); answers come from the "
+            "bundle's decision head over those labels, not from Jev or Clef. Only choice, score "
+            "and noul questions about those labels are answered; box questions and image assets "
+            "are refused."
+        )
+        return model_document(
+            self.engine.model_version,
+            description=description,
+            release_date=self.release_date,
+        )
+
+    def _v1_systemone(
+        self, params: dict[str, str], body: bytes, query: Mapping[str, Any]
+    ) -> ApiResult:
+        try:
+            payload = _systemone_body(body)
+        except SystemOneError as exc:
+            return _systemone_error(exc)
+        try:
+            document = answer_systemone(
+                self.engine, payload, known_labels=self.known_labels
+            )
+        except SystemOneError as exc:
+            return _systemone_error(exc)
+        return ApiResult(
+            status=200,
+            payload=document,
+            headers=(("X-Model-Version", self.engine.model_version),),
+        )
 
     def describe_model(self) -> dict[str, Any]:
         """What this deployment is, including what it is not."""
@@ -569,6 +660,54 @@ class DecisionApi:
                 f"request body must be a JSON object, got {type(payload).__name__}",
             )
         return payload
+
+
+def _systemone_body(body: bytes) -> Any:
+    """Decode a ``/v1/systemone`` body, reporting the contract's own 400s.
+
+    The rules are the ones the protocol states - UTF-8 without a byte order mark,
+    finite numbers, JSON - and they are enforced here rather than by
+    ``json.loads`` defaults, which accept ``NaN`` and ``Infinity`` because Python
+    invented them for its own floats. A Jev client sending one would get a
+    response its own validator rejects, so it is refused on the way in.
+    """
+
+    if not body.strip():
+        raise SystemOneError(
+            400, "request body is empty; expected JSON with model, state and questions"
+        )
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SystemOneError(400, f"request body is not UTF-8: {exc}") from exc
+    if text.startswith("\ufeff"):
+        raise SystemOneError(
+            400,
+            "request body starts with a byte order mark; the contract asks for UTF-8 without "
+            "one",
+        )
+    try:
+        return json.loads(text, parse_constant=_reject_constant)
+    except RecursionError as exc:
+        # Deeper than the parser will follow: the depth check in the contract
+        # module cannot run on a document that never became one.
+        raise SystemOneError(
+            400,
+            "request body nests too deeply to parse; the contract allows 64 levels of objects "
+            "and arrays",
+        ) from exc
+    except ValueError as exc:
+        raise SystemOneError(400, f"request body is not valid JSON: {exc}") from exc
+
+
+def _reject_constant(value: str) -> Any:
+    raise ValueError(f"{value} is not a finite number, which JSON does not have either")
+
+
+def _systemone_error(exc: SystemOneError) -> ApiResult:
+    """The contract's error body: ``{"detail": ...}``, whatever the status."""
+
+    return ApiResult(status=exc.status, payload={"detail": exc.detail})
 
 
 def _int(value: Any, field_name: str, default: int) -> int:

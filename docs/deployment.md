@@ -21,6 +21,7 @@ target is a laptop in a room with no network.
 | `max_concurrent_requests` | 16 | Bounded semaphore; excess requests get a typed 429 |
 | `max_sessions` | 1000 | Sessions beyond this are refused, not silently evicted |
 | `sessions_path` | `:memory:` | A SQLite file survives restarts |
+| `systemone` | off | Serves `POST /v1/systemone` and the SystemOne model list (JEV-029) |
 
 Two refusals are worth knowing about, because both are deliberate:
 
@@ -47,7 +48,8 @@ jevkit serve --check            # load the bundle, print config and routes, exit
 | GET | `/v1/sessions/{id}/state` | Active facts, calculations, conflicts |
 | DELETE | `/v1/sessions/{id}` | Release it |
 | POST | `/v1/knowledge/update` | Activate a compiled knowledge version |
-| GET | `/v1/models` | Model description and limitations |
+| GET | `/v1/models` | Model description and limitations; the SystemOne model list too when `--systemone` is on |
+| POST | `/v1/systemone` | Only with `--systemone`; JEV-029 |
 | GET | `/v1/health` | Unauthenticated liveness |
 | GET | `/v1/metrics` | Prometheus text |
 
@@ -66,6 +68,74 @@ generically: an internal message can quote request content.
            "issues": [{"field": "choices", "message": "at least two candidates are required"}]},
  "schema_version": "1.0"}
 ```
+
+## SystemOne compatibility (JEV-029)
+
+TypeSafe's Jev and Cloudflare's Clef speak the same HTTP contract: post a `state`
+and a map of named, typed `questions`, read a map of `answers` under the same
+names. `jevkit serve --systemone` serves it, so a client written for either can be
+pointed at a Jevkit deployment without its request or error handling changing.
+
+```bash
+jevkit serve --model ./dist --systemone --port 8080
+```
+
+It is opt-in for one reason: in this mode `GET /v1/models` also carries the
+`models` list a Jev client reads (`name`, `description`, `release_date`), and a
+deployment that never asked for compatibility should not answer that path with
+someone else's document.
+
+**What is compatible is the wire format.** What answers is the classifier in the
+bundle - not Jev, not Clef - and the capability is the model's, so the rules are
+enforced rather than papered over:
+
+| Question | Answered when | Otherwise |
+| -------- | ------------- | --------- |
+| `choice` | the criteria are a subset of the labels the bundle was trained on | `422`, naming the labels it does have |
+| `score` | same, with the ordered levels as labels | `422`, same list |
+| `noul` | the deployment is binary on `yes`/`no` or `true`/`false` | `422`, naming the labels it does have |
+| `box` | never | `400`: locating something in an image needs a vision model |
+| `assets` | never | `400`: nothing here reads pixels |
+
+A criterion the model has never seen would be scored as if it were noise, and a
+`noul` on a three-way classifier cannot be a probability of yes at all - averaging
+class probabilities would produce a number that looks calibrated and is not. So
+both are refused with the contract's own `detail` body, which is what the client's
+error handling already expects:
+
+```json
+{"detail": [{"loc": ["body", "questions", "tone", "criteria"],
+             "msg": "this deployment was trained on no, yes; 'angry' is not among them, ...",
+             "type": "value_error"}]}
+```
+
+The contract's request rules are applied to the letter: UTF-8 without a byte order
+mark, JSON without `NaN` or `Infinity` (Python's `json` module accepts both; this
+server does not), at most 64 levels of nesting in `state`, `instructions` and
+`criteria`, and `400` for anything that breaks one of them. Validation failures are `422` with
+one entry per offending field. `score` answers are the probability-weighted mean of
+the level indices, which is what the contract calls an expected score.
+
+The request's `model` is accepted whatever it says - a Jev client sends
+`jev-latest`, and refusing that would break the one thing this mode exists for -
+and the response reports the model that actually answered, which is the Jevkit
+version from the bundle. `GET /v1/models` lists exactly that name.
+
+Two things it does **not** do:
+
+* `usage.input_tokens` is a word count of the `state` and the question
+  instructions, and `output_tokens` is `0`. Nothing here tokenises for a model or
+  bills for one; a client multiplying that by a price would be multiplying a guess.
+  It is in the response because the field is required, and it is not labelled as
+  billable.
+* There is no long-context or image danger zone. `TypeSafe-Danger-Zone-Images` and
+  `-Long-Context` are ignored, and the requests they gate are refused for the reason
+  above rather than for the header.
+
+The mode refuses to start when the bundle does not record the labels it was trained
+on (`decision_schema.json`) or its export date (`model_manifest.json`): every
+question would then be refused for a reason the client cannot act on, which is
+worse than not starting.
 
 ## Limits that prevent memory exhaustion
 

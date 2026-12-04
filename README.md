@@ -16,6 +16,13 @@ The specification both products are built against is [`SPECS.md`](SPECS.md).
 > of that document rather than anything user-facing. Everything you run, import or
 > deploy says `jevkit`.
 
+> **Interoperability.** `jevkit serve --systemone` speaks the SystemOne HTTP
+> contract that TypeSafe's Jev and Cloudflare's Clef serve, so a client written for
+> either can be pointed at a Jevkit deployment without changing. The wire format is
+> compatible; the answers are the classifier in your bundle, and a question about
+> labels it was never trained on is refused rather than answered with noise. See
+> [deployment](docs/deployment.md#systemone-compatibility-jev-029).
+
 > **Status: pre-alpha.** Nothing in this repository is certified. The 60-minute
 > release promise, the UltraBERT backbone and the compiled-knowledge promotion
 > criteria are targets, not measurements. See [`docs/status.md`](docs/status.md)

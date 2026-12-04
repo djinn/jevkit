@@ -72,6 +72,27 @@ class BundleContents:
         value = knowledge.get("version")
         return int(value) if isinstance(value, int) else None
 
+    @property
+    def known_labels(self) -> tuple[str, ...]:
+        """The labels this bundle was trained on, in the order it recorded them."""
+
+        return read_known_labels(self.directory)
+
+    @property
+    def release_date(self) -> str:
+        """The export date as ``YYYY-MM-DD``, or ``""`` when the manifest has none.
+
+        The SystemOne model list wants a date, and an empty string is a better
+        answer than today's date: a model's release date does not change because
+        the process restarted.
+        """
+
+        created = str(self.manifest.get("created_at", ""))
+        head = created[:10]
+        if len(head) == 10 and head[4] == "-" and head[7] == "-":
+            return head
+        return ""
+
     def audit_report(self) -> dict[str, Any] | None:
         path = os.path.join(self.directory, AUDIT_ARTEFACT)
         if not os.path.exists(path):

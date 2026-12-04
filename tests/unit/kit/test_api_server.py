@@ -161,3 +161,76 @@ def test_unknown_host_port_zero_reports_the_bound_port(bundle_directory):
         assert host == "127.0.0.1"
         assert port > 0
         assert server.url.endswith(f":{port}")
+
+
+# -- the SystemOne contract over a socket (JEV-029) -----------------------
+@pytest.fixture()
+def systemone_server(bundle_directory):
+    api = DecisionApi.from_bundle(
+        bundle_directory,
+        config=ApiConfig(host="127.0.0.1", port=0, systemone=True),
+    )
+    with RunningServer(api, api.config) as server:
+        server.wait_until_ready()
+        yield server
+
+
+def _systemone_body(state: str, criteria) -> dict:
+    return {
+        "model": "jevkit-latest",
+        "state": state,
+        "questions": {
+            "topic": {
+                "type": "choice",
+                "instructions": "What is this message about?",
+                "criteria": criteria,
+            }
+        },
+    }
+
+
+def test_a_systemone_client_gets_an_answer_over_http(systemone_server):
+    status, headers, body = _request(
+        systemone_server,
+        "POST",
+        "/v1/systemone",
+        _systemone_body(
+            "my card was stolen", {label: f"about {label}" for label in LABELS}
+        ),
+    )
+    assert status == 200
+    assert headers["X-Model-Version"].startswith("jevkit-1.0-")
+    payload = json.loads(body)
+    assert payload["answers"]["topic"]["type"] == "choice"
+    assert set(payload["usage"]) == {"input_tokens", "output_tokens"}
+
+
+def test_the_model_list_answers_a_jev_client_over_http(systemone_server):
+    status, _, body = _request(systemone_server, "GET", "/v1/models")
+    assert status == 200
+    entries = json.loads(body)["models"]
+    assert len(entries) == 1
+    assert entries[0]["name"].startswith("jevkit-1.0-")
+    assert len(entries[0]["release_date"]) == 10
+
+
+def test_a_question_the_model_cannot_answer_keeps_the_contracts_error_shape(
+    systemone_server,
+):
+    status, _, body = _request(
+        systemone_server,
+        "POST",
+        "/v1/systemone",
+        _systemone_body("my card was stolen", {"theft": "a stolen card"}),
+    )
+    assert status == 422
+    detail = json.loads(body)["detail"]
+    assert detail[0]["type"] == "value_error"
+    assert "trained on" in detail[0]["msg"]
+
+
+def test_the_contract_is_not_on_the_socket_unless_it_was_enabled(running):
+    status, _, _ = _request(
+        running, "POST", "/v1/systemone", _systemone_body("x", {"a": "b"})
+    )
+    assert status == 404

@@ -41,6 +41,15 @@ class ApiConfig:
     training_directory: str | None = None
     sessions_path: str = ":memory:"
     enabled_endpoints: tuple[str, ...] | None = None
+    systemone: bool = False
+    """Serve ``POST /v1/systemone`` and answer ``GET /v1/models`` in the SystemOne shape.
+
+    Off by default: it is a second wire contract for the same engine, and a
+    deployment that only ever speaks Jevkit's own contract should not advertise
+    an endpoint it does not answer for. Turning it on also changes what
+    ``GET /v1/models`` returns, which is why it is a start-up decision rather
+    than something a request can ask for.
+    """
 
     def __post_init__(self) -> None:
         if not 0 <= self.port <= 65535:
@@ -107,4 +116,5 @@ class ApiConfig:
             "sessions": "persistent" if self.sessions_path != ":memory:" else "in memory",
             "knowledge_directory": self.knowledge_directory,
             "training_directory": self.training_directory,
+            "systemone": "enabled" if self.systemone else "disabled",
         }

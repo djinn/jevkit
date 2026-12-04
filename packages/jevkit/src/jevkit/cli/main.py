@@ -35,7 +35,6 @@ from ..config import (
     find_config,
     load_config,
 )
-from ..api.app import ROUTES
 from ..api.config import ApiConfig, ApiConfigError
 from ..export.bundle import BundleError
 from ..offline import NetworkAccessBlocked, OfflineGuard
@@ -191,6 +190,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--sessions-path",
         default=":memory:",
         help="SQLite file for session state; :memory: keeps state in the process",
+    )
+    serve.add_argument(
+        "--systemone",
+        action="store_true",
+        help="also serve POST /v1/systemone and list models in the SystemOne shape, so a "
+        "client written for TypeSafe's Jev or Cloudflare's Clef can talk to this deployment",
     )
     serve.add_argument("--offline", action="store_true", help="force the offline guard on")
     serve.add_argument(
@@ -1008,6 +1013,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         knowledge_directory=knowledge_dir,
         training_directory=training_dir,
         sessions_path=args.sessions_path,
+        systemone=args.systemone,
     )
     api = DecisionApi.from_bundle(directory, config=api_config)
 
@@ -1017,7 +1023,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 {
                     "model": api.describe_model(),
                     "config": api_config.describe(),
-                    "routes": [f"{method} {template}" for method, template in ROUTES],
+                    "routes": api.routes(),
                 },
                 indent=2,
                 sort_keys=True,
