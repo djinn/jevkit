@@ -132,6 +132,10 @@ Two things it does **not** do:
   `-Long-Context` are ignored, and the requests they gate are refused for the reason
   above rather than for the header.
 
+What the same questions produce on a real Jev deployment and on a real Jevkit one
+is measured in [`interop.md`](interop.md): identical request and answer documents,
+and an accuracy difference that belongs to the models rather than to the protocol.
+
 The mode refuses to start when the bundle does not record the labels it was trained
 on (`decision_schema.json`) or its export date (`model_manifest.json`): every
 question would then be refused for a reason the client cannot act on, which is

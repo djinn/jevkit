@@ -33,6 +33,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | CLI: doctor, init, data (import/inspect/split/review), train, evaluate, export, serve, quickstart, knowledge, monitor, shadow, status | Implemented | `test_cli.py`, `test_quickstart.py`, `test_knowledge_cli.py`, `test_shadow.py` |
 | Local REST API (SPECS.md §22) | Implemented | `test_api.py`, `test_api_server.py` |
 | SystemOne wire compatibility (`jevkit serve --systemone`, JEV-029) | Implemented; the wire format is Jev's, the answers are this deployment's classifier, and box questions and images are refused | `tests/unit/kit/test_systemone.py` |
+| Interoperability measured against Jev (JEV-029) | 21 held-out examples, Jev 1.14 through OpenRouter: same request documents, accuracy 0.952 vs 0.524 for a 56-example reference-encoder model | [`docs/interop.md`](interop.md) |
 | Observability metrics (§32) | Implemented; ten signals, three of them conditional | `tests/unit/kit/test_metrics.py` |
 | Streaming sessions (§19.3) | Implemented; all seven acceptance rows exercised | `tests/integration/test_streaming_acceptance.py` |
 | Compiled knowledge | Implemented, experimental, disabled by default | `test_compiler.py`, `test_knowledge_cli.py` |

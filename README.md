@@ -31,7 +31,8 @@ The specification both products are built against is [`SPECS.md`](SPECS.md).
 
 Guides: [quickstart](docs/quickstart.md) · [hardware](docs/hardware.md) ·
 [training](docs/training.md) · [deployment](docs/deployment.md) ·
-[benchmarking](docs/benchmarking.md) · [air-gapped installation](docs/airgap.md)
+[benchmarking](docs/benchmarking.md) ·
+[Jev/Clef interoperability](docs/interop.md) · [air-gapped installation](docs/airgap.md)
 
 ## Layout
 
