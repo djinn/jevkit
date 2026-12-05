@@ -1,8 +1,10 @@
 # **JEV Suite: Complete Product and Technical Specification**
 
-**Version:** 1.0 Draft\
-**Date:** 1 December 2026\
-**Status:** Proposed implementation specification\
+**Version:** 1.0 Draft, plus Appendix A (v1.1)\
+**Date:** 1 December 2026; Appendix A added 4 December 2026\
+**Status:** Proposed implementation specification. Appendix A records what the first
+benchmark of a rival decision model changed about the plan; it supersedes the
+priorities in §48 and leaves the text of Parts I-IV as written.\
 **Products:** JEV Bench and JEV Kit\
 **Neural backbone:** UltraBERT 150M, subject to checkpoint verification\
 **Deployment philosophy:** Local-first, air-gapped, hardware-accessible, independently verifiable.
@@ -1757,3 +1759,928 @@ The long-term opportunity is not to build another small language model. It is to
 A small neural model that understands language. A programmable knowledge system that remembers. A deterministic engine that calculates. A benchmark that proves the entire system works.
 
 That is the product.
+# **Appendix A: Version 1.1 - Model improvement and competitive parity**
+
+**Version:** 1.1\
+**Date:** 4 December 2026\
+**Status:** Proposed; supersedes the priorities in §48, not the text of Parts I-IV\
+**Objective:** Move JEV Kit from a validated decision protocol to a genuinely competitive, general-purpose decision model that can be specialized on commodity hardware.
+
+Everything above this appendix is version 1.0 and stays as written: it is the
+document of record for what the products are. This appendix records what the first
+real benchmark of a rival decision model changed about the plan - which is that the
+plumbing works and the intelligence does not yet - and what the next development
+cycles are for.
+
+## **A.1 Assessment of current progress**
+
+The benchmark has exposed exactly the kind of problem we wanted it to expose.
+
+**The plumbing works. The intelligence does not yet.**
+
+The implementation has demonstrated interoperability with the real Jev API, a
+common request and response contract, and a shared evaluation pipeline. According
+to the development report, 873 tests pass, 165 files are lint-clean, and 18 of 22
+acceptance gates have passed.
+
+However, the current JEV Kit implementation uses a hashing encoder and a
+4,640-parameter linear classification head. UltraBERT has not been integrated.
+
+We are effectively comparing a lexical classifier with a pretrained semantic
+decision model.
+
+### A.1.1 Current benchmark results
+
+21 held-out messages, three balanced classes.
+
+| Metric | Jev 1.14 | JEV Kit |
+| ------ | -------- | ------- |
+| Accuracy | 95.2% | 52.4% |
+| Macro-F1 | 95.2% | 42.9% |
+| Mean confidence | 89.3% | 98.4% |
+| P95 latency | 1,169 ms (remote API) | 1.60 ms (local loopback) |
+
+Results transcribed from the supplied development report. The latency comparison
+includes different deployment and network conditions.
+
+The most concerning result is not the 52.4% accuracy. It is the **98.4% mean
+confidence at 52.4% accuracy.**
+
+The current model is frequently wrong and almost certain that it is right.
+
+| Problem | Evidence | Severity |
+| ------- | -------- | -------- |
+| Missing semantic backbone | UltraBERT integration blocked by JEV-002 | Critical |
+| Class collapse | Zero GENERAL_SUPPORT predictions | Critical |
+| Poor generalization | Training loss 0.015, held-out accuracy 52.4% | Critical |
+| Miscalibration | ECE of 0.445 | Critical |
+| Fixed-label architecture | Cannot answer unseen decision questions | Critical |
+| Incomplete protocol capabilities | Jev supports `choice`, `noul`, `score`; JEV Kit does not fully support them | High |
+| Insufficient evaluation data | Only 21 held-out examples | High |
+
+**Do not spend the next development cycle optimizing inference latency.** The
+current latency is attractive, but it belongs to a model that does not yet solve
+the problem.
+
+The next cycle should focus almost entirely on intelligence, generalization and
+calibration.
+
+## **A.2 Target improvement trajectory**
+
+We should establish a sequence of measurable improvements rather than attempt to
+close the entire quality gap in one training run.
+
+### A.2.1 Macro-F1 improvement roadmap
+
+| Stage | Macro-F1 | Basis |
+| ----- | -------- | ----- |
+| Current hashing classifier | 42.9% | measured |
+| Semantic encoder baseline | 70% | proposed gate |
+| General decision training | 85% | proposed gate |
+| Competitive zero-shot model | 90% | proposed gate |
+| Jev reference (current sample) | 95.2% | measured |
+| Proprietary fine-tuning | 97% | proposed gate |
+
+Intermediate and final targets are proposed, not measured or predicted results.
+Future comparisons must use larger, frozen evaluation sets.
+
+The objective is to get within five percentage points of Jev on unseen decision
+tasks, then exceed its performance on selected enterprise-specific tasks after
+local training.
+
+# **Part I: Resolve the model architecture**
+
+## **A.3 JEV-030: Unblock UltraBERT integration**
+
+**Priority: P0 | Blocking**
+
+The existing JEV-002 checkpoint verification must be completed before additional
+model-specific engineering.
+
+### A.3.1 Requirements
+
+| ID | Requirement |
+| -- | ----------- |
+| 030.1 | Identify the exact UltraBERT repository and checkpoint |
+| 030.2 | Verify model card, architecture and parameter count |
+| 030.3 | Verify commercial use and redistribution rights |
+| 030.4 | Pin checkpoint and tokenizer revisions |
+| 030.5 | Record SHA-256 hashes of all model artifacts |
+| 030.6 | Verify CPU inference |
+| 030.7 | Verify Apple MPS training and inference |
+| 030.8 | Verify CUDA and supported ROCm configurations |
+| 030.9 | Verify gradient flow through the decision head |
+| 030.10 | Measure actual memory and context-length constraints |
+
+The implementation agent must not invent checkpoint identifiers, silently
+substitute another backbone or report a hashing encoder as UltraBERT.
+
+If the checkpoint cannot be verified, stop and produce a blocking technical report.
+
+### A.3.2 Acceptance criteria
+
+A real UltraBERT checkpoint loads locally, generates semantic representations,
+supports gradient-based training and completes an offline inference test.
+
+The existing hashing classifier remains available exclusively as a benchmark
+baseline.
+
+## **A.4 JEV-031: Replace fixed-label classification with question-conditioned inference**
+
+**Priority: P0**
+
+The current architecture learns a predetermined mapping:
+
+$$f(x) \rightarrow \{c_1, c_2, \ldots, c_n\}$$
+
+This makes the model dependent on labels it encountered during training.
+
+Jev appears to operate more generally. It receives state, a question and a set of
+possible decisions.
+
+JEV Kit must instead learn:
+
+$$f(s, q, c_i) \rightarrow z_i$$
+
+Where:
+
+- $s$ is the supplied state or context.
+- $q$ is the decision question.
+- $c_i$ is a candidate answer.
+- $z_i$ is the candidate's compatibility score.
+
+### A.4.1 Proposed architecture
+
+One shared neural backbone, multiple decision capabilities. Exact protocol
+semantics must be verified against the reference API.
+
+### A.4.2 Candidate scoring
+
+Each candidate is represented alongside its natural-language description.
+
+```
+[STATE]
+My credit card has been stolen.
+
+[QUESTION]
+Which department should handle this request?
+
+[CANDIDATE]
+FRAUD: Unauthorized transactions, stolen cards
+and suspected fraudulent activity.
+```
+
+The model produces a compatibility logit for each candidate.
+
+For mutually exclusive choices:
+
+$$P(c_i \mid s, q) = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)}$$
+
+Here, $T$ is a temperature parameter estimated from validation data.
+
+### A.4.3 Implementation requirements
+
+The model must support variable numbers of candidate labels, natural-language
+label descriptions, previously unseen labels, candidate batching, question
+paraphrasing and candidate-order invariance.
+
+A customer should not need to retrain the model simply because a new candidate
+label is introduced.
+
+### A.4.4 Acceptance tests
+
+| Test | Expected result |
+| ---- | --------------- |
+| Unseen candidate names | Model returns a valid decision |
+| Paraphrased question | Semantically consistent prediction |
+| Reordered candidates | Equivalent probabilities within tolerance |
+| Renamed labels with identical descriptions | Equivalent decision |
+| Irrelevant candidate added | Correct decision remains stable |
+| Ambiguous state | Low confidence or abstention |
+| Unknown decision domain | No fixed-label rejection solely because labels are new |
+
+## **A.5 JEV-032: Complete SystemOne protocol compatibility**
+
+**Priority: P0**
+
+The development report demonstrates that Jev can answer `choice`, `noul` and
+`score` questions, whereas JEV Kit is currently limited to its trained task.
+
+Protocol compatibility must extend beyond accepting the same JSON document.
+
+| Capability | Current JEV Kit | Target |
+| ---------- | --------------- | ------ |
+| Choice | Fixed trained labels | Dynamic candidate selection |
+| Noul | Incomplete | Reference-compatible semantics |
+| Score | Incomplete | Reference-compatible scoring |
+| Multiple questions | Verify | Supported |
+| Unseen questions | Limited | Supported |
+| Structured responses | Working subset | Full validated contract |
+| Unsupported requests | HTTP 422 | Typed, documented errors |
+
+The implementation agent must inspect the real SystemOne protocol specification
+and capture authorized reference fixtures.
+
+Do not infer the exact meaning or numerical range of `noul` or `score` from their
+names.
+
+### A.5.1 Deliverables
+
+```
+jev-contracts/
+├── schemas/
+│   ├── request.json
+│   ├── response.json
+│   ├── choice.json
+│   ├── noul.json
+│   └── score.json
+└── fixtures/
+    ├── reference/
+    ├── valid/
+    ├── invalid/
+    └── edge_cases/
+```
+
+Every supported question type must have independently tested inference behavior,
+not merely schema compatibility.
+
+# **Part II: Build general decision intelligence**
+
+## **A.6 JEV-033: Create a general decision training corpus**
+
+**Priority: P0**
+
+This is the most important new workstream.
+
+UltraBERT is a pretrained language encoder. It does not automatically become a
+competitive general-purpose decision model by attaching a randomly initialized
+classification head.
+
+We need to train a **general decision checkpoint** that ships with JEV Kit.
+
+The enterprise then specializes this checkpoint using its own data.
+
+### A.6.1 Public training dataset candidates
+
+| Dataset | Approximate total size | Capability |
+| ------- | ---------------------- | ---------- |
+| MNLI | 433K | Entailment and contradiction |
+| SNLI | 570K | Semantic relationship classification |
+| ANLI | 160K+ | Difficult adversarial inference |
+| QQP | 400K+ | Semantic equivalence |
+| PAWS | 100K+ | Distinguishing lexical and semantic similarity |
+| BoolQ | 16K | Contextual binary decisions |
+| BANKING77 | 13K | Fine-grained intent |
+| CLINC150 | 23K+ | Intent and out-of-scope rejection |
+| MASSIVE | 1M+ | Multilingual intent and slot tasks |
+| GoEmotions | 58K | Multi-label classification |
+| ContractNLI | 607 contracts | Policy entailment |
+| SWAG | 113K | Candidate selection |
+| HellaSwag | 70K | Contextual candidate reasoning |
+| ARC | 7.8K | Question-conditioned reasoning |
+| RACE | 98K | Document-based decisions |
+| SQuAD 2.0 | 150K+ | Answerability and abstention |
+
+Sizes are approximate corpus totals, not approved training counts. Dataset
+availability, revisions, licenses and official split boundaries require
+verification.
+
+### A.6.2 Training corpus construction
+
+Do not concatenate every dataset indiscriminately.
+
+Construct a balanced mixture of decision capabilities.
+
+| Capability | Proposed weight |
+| ---------- | --------------- |
+| Entailment and semantic reasoning | 25% |
+| Intent and classification | 20% |
+| Question-conditioned decisions | 20% |
+| Candidate ranking and selection | 15% |
+| Abstention and ambiguity | 10% |
+| Numerical and policy decisions | 10% |
+
+Initial sampling weights, to be adjusted through validation experiments.
+
+### A.6.3 Standardized training representation
+
+Every source dataset must be transformed into a common decision format.
+
+```json
+{
+  "id": "mnli_train_000001",
+  "source": "mnli",
+  "task_family": "entailment",
+  "split": "train",
+  "state": "The customer reported a stolen card.",
+  "question": "Does the state indicate a security incident?",
+  "candidates": [
+    {"id": "yes", "description": "The statement is supported."},
+    {"id": "no", "description": "The statement is contradicted."},
+    {"id": "unknown", "description": "Insufficient information."}
+  ],
+  "target": "yes",
+  "provenance": {
+    "dataset_revision": "PINNED_REVISION",
+    "original_example_id": "SOURCE_ID"
+  }
+}
+```
+
+This is an internal training representation, not a claim about the external
+SystemOne request schema.
+
+### A.6.4 Dataset transformation rules
+
+Every dataset adapter must support candidate descriptions, question paraphrases,
+hard-negative examples, variable candidate counts, label permutation and
+reproducible transformations.
+
+Avoid synthetic transformations that accidentally reveal the correct answer
+through formatting or wording.
+
+## **A.7 JEV-034: Train using progressive curriculum learning**
+
+**Priority: P0**
+
+Do not start with a million-example training job.
+
+Train progressively and measure the marginal improvement per additional training
+example.
+
+| Stage | Training examples | Purpose |
+| ----- | ----------------- | ------- |
+| T0 | 0 | Raw encoder diagnostic |
+| T1 | 5,000 | Verify semantic decision learning |
+| T2 | 25,000 | Establish multi-task generalization |
+| T3 | 100,000 | Improve unseen-task performance |
+| T4 | 250,000 | Broader decision coverage |
+| T5 | 500,000+ | Only if learning curves justify it |
+
+Each stage must produce a checkpoint, validation report, hardware report and
+comparison with the previous checkpoint.
+
+### A.7.1 Training objectives
+
+The initial multi-task loss should combine candidate classification, ranking,
+abstention and supported numerical scoring.
+
+$$L = \lambda_c L_{\text{choice}} + \lambda_r L_{\text{ranking}} + \lambda_a L_{\text{abstain}} + \lambda_s L_{\text{score}}$$
+
+The exact losses for protocol-specific question types must follow verified
+semantics.
+
+### A.7.2 Initial hyperparameters
+
+| Parameter | Starting configuration |
+| --------- | ---------------------- |
+| Optimizer | AdamW |
+| Head learning rate | 0.0001 |
+| Backbone adapter learning rate | 0.00002 |
+| Effective batch size | 32 |
+| Initial sequence length | 256 |
+| Maximum epochs | 3 |
+| Warmup | 5% |
+| Weight decay | 0.01 |
+| Gradient clipping | 1.0 |
+| Early stopping | Validation quality |
+| Seeds | 42, 123, 456 |
+
+These are starting hypotheses. Tune on validation data, never the final test set.
+
+### A.7.3 Separate the two training budgets
+
+This distinction is essential.
+
+| Training activity | Responsibility | Time budget |
+| ----------------- | -------------- | ----------- |
+| General decision checkpoint | JEV development team | Determined experimentally |
+| Enterprise specialization | Customer | Under 60 minutes |
+| Explicit knowledge updates | Customer | Seconds where practical |
+
+The customer should not have to repeat the expensive general decision training.
+
+We invest once in a capable foundation checkpoint. Customers benefit repeatedly
+through lightweight local specialization.
+
+## **A.8 JEV-035: Introduce teacher-student distillation**
+
+**Priority: P1**
+
+This could become the fastest route to competitive quality once the semantic
+architecture works.
+
+Use stronger decision models to teach UltraBERT how to distinguish between
+plausible alternatives.
+
+### A.8.1 Teacher candidates
+
+| Teacher | Role |
+| ------- | ---- |
+| Jev 1.14 | Direct decision-model reference |
+| Cloudflare Clef | Reference, subject to verified access |
+| OpenAI models | Complex decision reasoning |
+| Google Gemini models | Independent teacher |
+| Deterministic rules | Exact supervision for computable decisions |
+| Human-labelled examples | Ground truth |
+
+Teacher outputs may only be used for training where the applicable terms
+explicitly permit distillation or competing-model development.
+
+If those rights are unavailable, use the model strictly for evaluation.
+
+### A.8.2 Distillation workflow
+
+```text
+Public training example
+        ↓
+Authorized teacher inference
+        ↓
+Quality filter (malformed, contradictory, low-quality outputs rejected)
+        ↓
+Student training on candidate relationships
+        ↓
+Independent evaluation against human ground truth
+```
+
+Where teacher probabilities are available, use a combination of hard-label and
+soft-target training.
+
+$$L = (1 - \alpha) L_{\text{ground truth}} + \alpha T^2 D_{\text{KL}}(P_t \parallel P_s)$$
+
+Teacher agreement is not ground truth. Human-labelled evaluation sets remain
+authoritative.
+
+### A.8.3 Illustrative teacher data cost
+
+The supplied report estimates Jev inference at approximately $0.057 per 1,000
+decisions for the tested workload.
+
+| Input | Value |
+| ----- | ----- |
+| Training examples | 100,000 |
+| Cost per 1,000 decisions | $0.057 |
+| Teacher passes per example | 1 |
+| Estimated teacher inference cost | **$5.70** |
+
+Excludes student training, data preparation and human verification. Assumes the
+reported unit cost scales linearly; actual pricing and training permissions must be
+verified.
+
+If authorized and economically viable, distillation could provide a relatively
+inexpensive source of decision-specific supervision.
+
+# **Part III: Fix confidence and generalization**
+
+## **A.9 JEV-036: Calibration and abstention**
+
+**Priority: P0**
+
+The current expected calibration error of 0.445 is unacceptable for enterprise
+decisions.
+
+### A.9.1 Current confidence gap
+
+| Measure | Value |
+| ------- | ----- |
+| Mean confidence | 98.4% |
+| Actual accuracy | 52.4% |
+| Aggregate confidence minus accuracy | **46 percentage points** |
+
+This aggregate gap is distinct from the reported ECE of 0.445.
+
+### A.9.2 Required calibration methods
+
+Implement temperature scaling first. Evaluate vector scaling and isotonic
+calibration only if the simpler method proves insufficient.
+
+Add abstention based on maximum probability, top-two candidate margin, predictive
+entropy, out-of-distribution detection and insufficient evidence.
+
+Thresholds must be estimated on validation data.
+
+### A.9.3 Calibration acceptance criteria
+
+| Metric | Current | Target |
+| ------ | ------- | ------ |
+| ECE | 0.445 | ≤0.05 |
+| Brier score | Not reported | Lower than uncalibrated model |
+| Selective accuracy | Not reported | ≥95% at useful coverage |
+| OOS detection | Not reported | ≥90% recall |
+| Confidence under ambiguity | Unverified | Explicitly tested |
+
+Calibration cannot repair an incompetent classifier. It prevents an incompetent
+classifier from presenting its errors as certainty.
+
+## **A.10 JEV-037: Prevent class collapse**
+
+**Priority: P0**
+
+The current classifier predicts no GENERAL_SUPPORT cases and routes 14 of 21
+messages to PAYMENTS.
+
+Implement mandatory diagnostics for predicted-class distributions, per-class
+precision and recall, confusion matrices, class imbalance, hard negatives and
+training-validation divergence.
+
+### A.10.1 Automatic failure conditions
+
+A benchmark must fail if a class with sufficient evaluation support receives zero
+predictions, critical-class recall falls below its configured threshold, or
+validation performance materially deteriorates while training loss improves.
+
+The training harness must save the best validation checkpoint rather than simply
+the final epoch.
+
+# **Part IV: Upgrade JEV Bench**
+
+## **A.11 JEV-038: Establish a statistically useful evaluation suite**
+
+**Priority: P0**
+
+Twenty-one examples are enough to expose a failure. They are not enough to
+establish competitive superiority.
+
+### A.11.1 Proposed benchmark expansion
+
+| Suite | Evaluation examples | Purpose |
+| ----- | ------------------- | ------- |
+| Existing smoke test | 21 | Protocol regression |
+| Enterprise intent | 500 | Domain classification |
+| Unseen candidate decisions | 500 | Generalization |
+| Entailment and policy | 500 | Contextual reasoning |
+| Abstention and OOS | 500 | Reliability |
+| Numerical decisions | 300 | Scoring and calculations |
+| Streaming context | 200 sequences | Persistent memory |
+| Adversarial decisions | 500 | Robustness |
+| **Total** | **3,021** | Initial comprehensive suite |
+
+The streaming sequences may contain multiple evaluation events each.
+
+### A.11.2 Evaluation isolation
+
+Maintain three separate partitions.
+
+| Partition | Access |
+| --------- | ------ |
+| Training | Available to training pipeline |
+| Development | Available for tuning |
+| Certification | Hidden from training and tuning |
+
+If BANKING77 contributes to general decision training, its test split can measure
+held-out in-domain performance but cannot establish genuine unseen-task
+generalization.
+
+Reserve entire task families, label taxonomies and newly authored decision
+problems for that purpose.
+
+### A.11.3 Fair comparison rules
+
+All models must receive equivalent state, questions and candidate descriptions.
+
+Report remote end-to-end latency separately from local model execution latency.
+Include cold starts, warm runs, concurrency, batch size, input length and candidate
+count.
+
+Use paired bootstrap confidence intervals and McNemar's test where appropriate.
+
+Do not count repeated inference on the same example as additional independent test
+data.
+
+## **A.12 JEV-039: Expand the competitive model roster**
+
+**Priority: P1**
+
+The development report identifies Jev as the only directly available native
+decision model on OpenRouter at the time of testing.
+
+JEV Bench should distinguish native decision models from models adapted to perform
+decisions.
+
+| Competitor | Category | Integration |
+| ---------- | -------- | ----------- |
+| Jev 1.14 | Native decision model | Existing adapter |
+| Clef | Specialized model | Verify direct access |
+| OpenAI GPT family | Generative decision baseline | Structured-output adapter |
+| Google Gemini family | Generative decision baseline | Structured-output adapter |
+| GPT-OSS Safeguard | Specialized classification | Applicable security tasks |
+| Llama Guard | Safety classification | Applicable safety tasks |
+| SetFit | Few-shot classifier | Local benchmark |
+| TF-IDF + logistic regression | Classical classifier | Local benchmark |
+| Hashing classifier | Existing regression baseline | Existing implementation |
+| JEV Kit UltraBERT | Candidate | New implementation |
+
+Do not force every competitor into every task. Safety classifiers should be
+evaluated on relevant safety decisions rather than arbitrary enterprise intent
+classification.
+
+### A.12.1 New benchmark reports
+
+JEV Bench must produce separate reports for native protocol interoperability,
+general decision quality, supervised specialization, calibration, inference
+economics and hardware efficiency.
+
+# **Part V: Make the small model more powerful**
+
+## **A.13 JEV-040: Implement the Weights as Code research track**
+
+**Priority: P1 Research**
+
+Do not integrate programmable weights into the critical path until the semantic
+decision model is functional.
+
+Once that baseline exists, evaluate whether compiled knowledge can close the
+remaining quality gap without increasing neural parameter count.
+
+### A.13.1 Required experiments
+
+| Experiment | Neural training | External knowledge |
+| ---------- | --------------- | ------------------ |
+| A | General decision checkpoint | None |
+| B | Enterprise fine-tuning | None |
+| C | General checkpoint | BM25 retrieval |
+| D | General checkpoint | Semantic retrieval |
+| E | General checkpoint | Compiled sparse tables |
+| F | Enterprise fine-tuning | Compiled sparse tables |
+| G | Enterprise fine-tuning | Sparse tables and editable overlay |
+
+Compare each configuration on identical test sets and equivalent approved
+knowledge.
+
+### A.13.2 Promotion gates
+
+The compiler should become a production feature only if it delivers a meaningful
+quality improvement over conventional retrieval, reduces the number of required
+labels, supports reliable fact updates and remains within the hardware and latency
+budgets.
+
+A more complicated architecture must earn its complexity.
+
+## **A.14 JEV-041: Stateful decisions and recalculation**
+
+**Priority: P1**
+
+This remains a significant potential differentiator from stateless decision APIs.
+
+Implement the state engine independently of the neural training pipeline.
+
+### A.14.1 Required capabilities
+
+| Capability | Acceptance test |
+| ---------- | --------------- |
+| Sliding-window context | Recover relevant facts from earlier windows |
+| Typed fact extraction | Preserve values, units and provenance |
+| Corrections | Supersede obsolete facts |
+| Dependency tracking | Invalidate affected derived values |
+| Deterministic calculation | Recompute without neural arithmetic |
+| Persistent sessions | Recover after restart |
+| Isolation | Prevent cross-session contamination |
+
+Benchmark streams containing 10, 100 and 1,000 events, including corrections,
+conflicting information and irrelevant distractors.
+
+Measure whether decision quality deteriorates as the stream grows.
+
+# **Part VI: Customer specialization**
+
+## **A.15 JEV-042: Build a few-shot learning benchmark**
+
+**Priority: P0**
+
+Once the general decision checkpoint exists, the most valuable customer-facing
+benchmark is how quickly the model learns a new domain.
+
+Evaluate JEV Kit using progressively larger labelled datasets.
+
+### A.15.1 Target enterprise learning curve
+
+| Input | Value |
+| ----- | ----- |
+| Labelled examples | 50 |
+| Hypothetical Macro-F1 | 90% |
+
+Illustrative performance hypothesis, not measured results. The reference line comes
+from the current 21-example test. It must be replaced with results on the same
+enterprise evaluation set before drawing comparisons.
+
+For each sample budget, record training duration, peak memory, Macro-F1, critical
+recall, calibration and improvement over the unmodified checkpoint.
+
+This gives customers an evidence-based answer to the question: how much data do I
+need to label?
+
+## **A.16 JEV-043: Automate enterprise specialization**
+
+The existing 60-minute acceptance gate remains unchanged.
+
+The customer workflow must use the pretrained general decision checkpoint and
+perform only the necessary local adaptation.
+
+```bash
+jev quickstart \
+  --data enterprise.csv \
+  --offline \
+  --budget-minutes 60 \
+  --deploy
+```
+
+The proposed command must automatically validate data, establish baseline quality,
+select a compatible fine-tuning configuration, train, calibrate, evaluate and
+export.
+
+If training does not improve the model, retain the original checkpoint and explain
+why.
+
+The customer should never be forced to deploy an inferior model simply because
+training completed successfully.
+
+# **Part VII: Engineering execution**
+
+## **A.17 Proposed repository additions**
+
+Preserve the existing working implementation and tests. Extend the repository
+rather than rewrite it.
+
+```
+jev-kit/
+├── backbone/
+│   ├── ultrabert.py
+│   ├── checkpoint_manifest.py
+│   └── hardware_validation.py
+├── decision_heads/
+│   ├── choice.py
+│   ├── noul.py
+│   ├── score.py
+│   └── candidate_encoder.py
+├── training/
+│   ├── curriculum.py
+│   ├── multitask.py
+│   ├── distillation.py
+│   ├── hard_negatives.py
+│   └── specialization.py
+├── calibration/
+│   ├── temperature.py
+│   ├── abstention.py
+│   └── diagnostics.py
+├── compiler/
+│   ├── sparse_tables.py
+│   ├── fusion.py
+│   └── overlay.py
+└── state/
+    ├── window.py
+    ├── facts.py
+    └── dependencies.py
+
+jev-bench/
+├── datasets/
+│   ├── decision_corpus/
+│   ├── unseen_tasks/
+│   ├── few_shot/
+│   └── streaming/
+├── adapters/
+│   ├── systemone.py
+│   ├── structured_llm.py
+│   └── classical.py
+├── metrics/
+│   ├── calibration.py
+│   ├── selective_risk.py
+│   ├── class_collapse.py
+│   └── statistical_tests.py
+└── reports/
+    ├── learning_curve.py
+    ├── comparison.py
+    └── hardware.py
+```
+
+This is a proposed logical structure. The implementation agent should inspect
+existing module boundaries before creating directories.
+
+## **A.18 Development milestones**
+
+| Milestone | Scope | Indicative time |
+| --------- | ----- | --------------- |
+| M0 | Resolve the backbone: verify UltraBERT and complete local training smoke tests | Days 1-3 |
+| M1 | Semantic classifier: replace hashing features with real semantic representations, eliminate class collapse | Days 4-7 |
+| M2 | General decision architecture: dynamic candidates and all verified protocol question types | Week 2 |
+| M3 | General decision checkpoint: progressive multi-task training, publish learning curves | Weeks 3-4 |
+| M4 | Competitive benchmarking: larger frozen suites against Jev and other applicable models | Week 5 |
+| M5 | Enterprise specialization: few-shot learning and the one-hour offline release gate | Week 6 |
+| M6 | Programmable knowledge: Weights as Code ablation experiments | Weeks 7-8 |
+| M7 | Stateful intelligence: persistent memory, corrections, deterministic recalculation | Weeks 9-10 |
+
+The timeline is indicative. General decision training may take longer depending on
+checkpoint compatibility, available hardware and measured learning curves.
+
+## **A.19 Release quality gates**
+
+| # | Gate | Status |
+| - | ---- | ------ |
+| 1 | Existing 873-test baseline preserved or changes explicitly justified | 0/12 |
+| 2 | UltraBERT checkpoint verified and pinned | |
+| 3 | No class collapse on certification datasets | |
+| 4 | Dynamic unseen candidate labels supported | |
+| 5 | Choice, noul and score semantics verified | |
+| 6 | General decision checkpoint trained and packaged | |
+| 7 | Zero-shot Macro-F1 within 5 percentage points of reference on agreed tasks | |
+| 8 | Calibration ECE at or below 0.05 | |
+| 9 | Enterprise fine-tuning exceeds reference on designated tasks | |
+| 10 | Three clean offline runs within 60 minutes | |
+| 11 | Mac, Ubuntu, NVIDIA and supported AMD guides validated | |
+| 12 | Independent JEV Bench and JEV Kit releases produced | |
+
+Proposed release gates. Actual certification requires automated evidence, not
+manually checked boxes.
+
+## **A.20 Immediate instructions for the implementation agent**
+
+The following can be handed directly to the coding agent as its next work package.
+
+### Mission
+
+Replace the existing hashing-based classifier with a verified UltraBERT-backed
+semantic decision architecture. Preserve the working SystemOne protocol integration
+and independent benchmark product.
+
+### Execution order
+
+1. Inspect the existing repository, JEV-002 checkpoint pin table, JEV-029
+   implementation, acceptance tests and `docs/interop.md`.
+2. Resolve and verify the exact UltraBERT checkpoint, licensing, tokenizer and
+   architecture. Stop with a blocking report if verification fails.
+3. Implement real semantic encoding and retain the hashing classifier only as a
+   regression baseline.
+4. Implement question-conditioned candidate scoring with variable and unseen
+   labels.
+5. Verify and implement the exact SystemOne semantics for choice, noul and score.
+6. Build dataset adapters for MNLI, BANKING77, CLINC150, BoolQ and other approved
+   datasets.
+7. Create a normalized multi-task decision corpus with leakage-safe splits.
+8. Train progressive checkpoints using 5K, 25K and 100K examples, continuing only
+   when validation results justify additional training.
+9. Implement temperature calibration, abstention and automatic class-collapse
+   detection.
+10. Expand JEV Bench with frozen, independently authored unseen-task evaluations.
+11. Compare the new checkpoint with Jev 1.14 using identical decision documents.
+12. Publish accuracy, Macro-F1, per-class recall, calibration, latency, memory and
+    learning curves.
+13. Validate enterprise specialization using 10, 50, 100, 250 and 500 labelled
+    examples.
+14. Preserve the automated one-hour offline customer acceptance gate.
+
+### Constraints
+
+- UltraBERT is the sole JEV Kit neural backbone.
+- No silent substitution of model architectures.
+- No fabricated benchmark results.
+- No test-set contamination.
+- No unauthorized teacher-model distillation.
+- No proprietary data transmitted externally.
+- No optimization of inference at the expense of decision quality.
+- JEV Bench and JEV Kit remain independently shippable.
+- Programmable knowledge remains experimental until ablation studies demonstrate
+  its benefit.
+- Preserve existing working tests and protocol interoperability.
+
+### Required deliverables
+
+- Verified model artifact manifest.
+- Updated technical specification.
+- Working semantic decision model.
+- Reproducible training scripts.
+- Dataset provenance manifests.
+- Frozen benchmark suites.
+- Before-and-after benchmark reports.
+- Calibration and confusion-matrix reports.
+- Hardware and training-time measurements.
+- Updated acceptance-gate status.
+- Documented blockers and failed experiments.
+
+Do not mark a milestone complete without executable tests and reproducible
+evidence.
+
+## **A.21 What to prioritize above everything else**
+
+Allocate the next development cycle approximately as follows:
+
+| Work | Share |
+| ---- | ----- |
+| Semantic architecture and model training | 50% |
+| Training data and benchmark quality | 25% |
+| Calibration and generalization | 15% |
+| Protocol completion and infrastructure | 10% |
+
+Defer additional UI, inference optimization, model optionality and advanced
+knowledge compilation until the semantic model demonstrates meaningful progress.
+
+The biggest unresolved blocker is still the verified UltraBERT checkpoint. The
+author of this appendix has not inspected the repository, independently verified
+the checkpoint or executed the reported benchmarks. The proposed training budgets,
+thresholds and timelines are engineering decisions to validate, not established
+capabilities.
+
+**The most valuable artifact we can create next is not another training toolkit.
+It is a pretrained, general-purpose UltraBERT decision checkpoint.**
+
+That checkpoint is what customers will specialize. JEV Bench is what will establish
+its credibility. JEV Compiler is what may eventually allow it to exceed much larger
+models without becoming one.
