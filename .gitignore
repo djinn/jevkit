@@ -223,6 +223,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Jevkit working artifacts
+.acceptance/
 .jevkit/
 .venv/
 artifacts/
