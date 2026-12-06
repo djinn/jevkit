@@ -40,10 +40,14 @@ PRODUCTS = {
 
 AVAILABLE_VARIANTS = ("cpu",)
 REFUSED_VARIANTS = {
-    "cuda": "the UltraBERT backbone has no pinned checkpoint or CUDA runtime (JEV-002), "
-    "and nothing in this repository would use the GPU today. Use --variant cpu.",
-    "rocm": "the UltraBERT backbone has no pinned checkpoint or ROCm runtime (JEV-002), "
-    "and nothing in this repository would use the GPU today. Use --variant cpu.",
+    "cuda": "an image installs nothing from PyPI, so the only neural backbone cannot run "
+    "inside it today, and no CUDA runtime has been verified for that backbone (JEV-030 030.8). "
+    "A CUDA base that runs the CPU reference encoder would be a tag, not a capability. "
+    "Use --variant cpu.",
+    "rocm": "an image installs nothing from PyPI, so the only neural backbone cannot run "
+    "inside it today, and no ROCm runtime has been verified for that backbone (JEV-030 030.8). "
+    "A ROCm base that runs the CPU reference encoder would be a tag, not a capability. "
+    "Use --variant cpu.",
 }
 
 CONTEXT_MARKER = "container-context.json"

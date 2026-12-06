@@ -10,8 +10,8 @@ jevkit evaluate --split test
 The encoder is frozen and the decision head is fitted. With the reference
 
 encoder (`reference-hashing`) the head is a linear model over question-conditioned
-candidate features; with UltraBERT - once JEV-002 pins a checkpoint - it is a
-head over encoder states. Nothing in the training loop changes between the two;
+candidate features; with UltraBERT - pinned in JEV-030, weights downloaded
+separately - it is a head over encoder states. Nothing in the training loop changes between the two;
 the encoder is a parameter.
 
 The decision problem is candidate scoring, not classification: the head sees the

@@ -6,17 +6,17 @@ Three variants and two products, as the specification proposes:
 | ----- | ------ | ------------ |
 | `jevkit:1.0-cpu` | yes | the CLI, the REST API and the reference encoder |
 | `jevkit-bench:1.0-cpu` | yes | the benchmark CLI; imports Bench only |
-| `jevkit:1.0-cuda`, `jevkit-bench:1.0-cuda` | no - no Dockerfile, see [cuda/README.md](cuda/README.md) | blocked on JEV-002 |
-| `jevkit:1.0-rocm`, `jevkit-bench:1.0-rocm` | no - no Dockerfile, see [rocm/README.md](rocm/README.md) | blocked on JEV-002 |
+| `jevkit:1.0-cuda`, `jevkit-bench:1.0-cuda` | no - no Dockerfile, see [cuda/README.md](cuda/README.md) | blocked on JEV-030 030.8 |
+| `jevkit:1.0-rocm`, `jevkit-bench:1.0-rocm` | no - no Dockerfile, see [rocm/README.md](rocm/README.md) | blocked on JEV-030 030.8 |
 
 ## Why the GPU variants refuse to build
 
 A CUDA or ROCm image is only worth having if it accelerates something. Today it
-would not: the runtime is standard library only, the reference encoder is a hashed
-n-gram model that runs on the CPU, and the UltraBERT backbone has no pinned
-checkpoint or pinned runtime (JEV-002). An image that carries a CUDA base and then
-runs the reference encoder is worse than no image, because the name promises an
-accelerator the process never touches.
+would not: the images install nothing from PyPI, so the UltraBERT backbone cannot
+run inside one at all, and no CUDA or ROCm runtime has been verified for it
+(JEV-030 030.8). An image that carries a GPU base and then runs the CPU reference
+encoder is worse than no image, because the name promises an accelerator the
+process never touches.
 
 So those two directories contain a README and no Dockerfile, and the builder
 refuses the variant with that sentence. A Dockerfile that fails deep inside a build

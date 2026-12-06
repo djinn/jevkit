@@ -15,7 +15,7 @@ pass, 0 fail, 4 blocked.
 
 | Blocked check | Waiting on |
 | ------------- | ---------- |
-| Pretrained baseline evaluated | a pinned UltraBERT 150M checkpoint (JEV-002); the pin table is empty, so no pretrained-backbone baseline can be run |
+| Pretrained baseline evaluated | a zero-shot runner over the pinned checkpoint. The UltraBERT-150M pin exists (JEV-030) but the harness evaluates fine-tuned bundles, so nothing scores an untrained encoder on a frozen suite yet |
 | Offline bundle signature and hashes verified | an operator signature; the builder verifies hashes and refuses to call an unsigned bundle a release artifact |
 | Clean installation without network access | a wheelhouse inside the bundle; the runtime is standard library only, so no wheels exist to install from |
 | Critical-class regression checks passed | a designated critical class (`--critical-class`); the harness refuses to invent one |
@@ -52,7 +52,9 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Containers (§28) | CPU image specified and buildable; cuda/rocm refuse | `tests/unit/kit/test_containers.py` |
 | Int8 weight quantisation | Implemented; reports size, error and decision agreement, never a speedup | `tests/unit/kit/test_quantization.py` |
 | ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
-| UltraBERT 150M backbone | Blocked on JEV-002 | `PINNED_CHECKPOINTS` is empty |
+| UltraBERT 150M checkpoint (JEV-030) | Pinned and verified: dmis-lab/UltraBERT-150M at `545ac9d9`, Apache-2.0, 151,032,576 parameters, four files hashed, CPU forward and backward passes run | [`docs/backbones/ultrabert-150m.md`](backbones/ultrabert-150m.md) |
+| UltraBERT 150M backbone in use | Loads a verified directory and produces 768-dim representations; the weights are a separate 760 MB download, MPS and CUDA are unverified, and no quality number exists for it | `tests/unit/kit/test_backbone.py`, `jevkit backbone status` |
+| `jevkit backbone status` / `verify` | Implemented; the pin, its digests and what it does not prove, plus a hash check that exits 1 on a mismatch | `tests/unit/kit/test_backbone_cli.py` |
 
 ## What the numbers mean
 

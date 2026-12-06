@@ -13,7 +13,7 @@ decision here follows from that:
   the manifest names each absence with the reason, so an auditor sees a decision
   rather than a gap.
 * **A development bundle says so.** §27 says the bundle contains the *approved*
-  model checkpoint. Until JEV-002 pins one, a bundle built from the reference
+  model checkpoint. Until the pinned weights are distributed, a bundle built from the reference
   encoder is a development bundle: it is complete and verifiable, and its
   manifest status says it is not a release artifact. Calling it a release bundle
   would be the one lie that makes every other hash pointless.
@@ -230,7 +230,7 @@ def build_offline_bundle(
         absent["tokenizers"] = (
             "the reference hashing encoder tokenizes text in code and has no tokenizer file"
             if encoder != "ultrabert-150m"
-            else "supply the UltraBERT tokenizer with the checkpoint (JEV-002)"
+            else "supply the UltraBERT tokenizer with the checkpoint (JEV-030)"
         )
 
         if signature is not None:

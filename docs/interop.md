@@ -57,7 +57,9 @@ the protocol:
   deployment here is a linear head over a word-hashing encoder fitted on 56
   sentences. The reference encoder exists so the pipeline can be tested without a
   certified backbone; SPECS.md §2.1's UltraBERT is blocked on an empty checkpoint
-  pin table (JEV-002). A number produced by the reference encoder is not the
+  pin (JEV-030), which is pinned and verified but whose weights this machine
+  downloaded once and this repository does not ship. A number produced by the
+  reference encoder is not the
   product's ceiling and the reports say so.
 * **The failure is a class collapse, not noise.** Jevkit predicted
   `GENERAL_SUPPORT` zero times in 21 examples, sending 14 to `PAYMENTS`. On

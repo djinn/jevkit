@@ -367,7 +367,7 @@ def build_encoder(directory: str, manifest: dict[str, Any]) -> Encoder:
     if name == "ultrabert-150m":
         raise BackboneNotAvailable(
             "this bundle was trained on ultrabert-150m; supply the verified checkpoint "
-            "with --checkpoint so the backbone can be loaded and verified (JEV-002)"
+            "with --checkpoint so the backbone can be loaded and verified (JEV-030)"
         )
     return load_backbone(name if name != "unknown" else "reference-hashing", dim=dim)
 

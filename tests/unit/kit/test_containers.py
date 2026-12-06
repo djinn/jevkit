@@ -90,7 +90,7 @@ def test_gpu_variants_refuse_instead_of_mislabelling(variant: str) -> None:
     assert not os.path.exists(os.path.join(directory, "Dockerfile"))
     readme = _read(variant, "README.md")
     assert "not available" in readme
-    assert "JEV-002" in readme
+    assert "JEV-030" in readme
     assert "--variant cpu" in readme
 
 
@@ -98,7 +98,7 @@ def test_the_builder_refuses_a_gpu_variant_with_the_reason() -> None:
     result = _builder("--product", "kit", "--variant", "cuda", "--dry-run")
     assert result.returncode == 1
     assert "not available" in result.stderr
-    assert "JEV-002" in result.stderr
+    assert "JEV-030" in result.stderr
     assert "--variant cpu" in result.stderr
 
 

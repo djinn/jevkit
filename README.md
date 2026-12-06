@@ -45,7 +45,7 @@ packages/
                      policies, inference, api, monitoring, active learning, cli
 benchmarks/        task definitions per family; results live in reports
 tests/             unit, integration, security, regression, acceptance
-containers/        cpu image; cuda and rocm refuse until JEV-002
+containers/        cpu image; cuda and rocm refuse until JEV-030 030.8
 scripts/           offline bundle builder, artifact verifier, container builder,
                    acceptance runner, stdlib lint
 docs/              quickstart, hardware, training, deployment, benchmarking
@@ -96,8 +96,10 @@ cannot check.
 Two things the bundle will not pretend:
 
 * **A development bundle is not a release bundle.** §27 requires the *approved*
-  model checkpoint. Until JEV-002 pins one, the builder refuses unless you pass
-  `--development`, and the manifest status reads `development`.
+  model checkpoint. The UltraBERT pin exists (JEV-030) but its weights are a
+  separate 760 MB download that this repository does not ship, so the builder
+  refuses unless you pass `--development`, and the manifest status reads
+  `development`.
 * **Hashes are not a signature.** An unsigned bundle verifies its integrity and
   says it is unsigned; `--require-signature` turns that into a failure so a
   release pipeline cannot forget. The signature itself comes from the operator's
@@ -115,10 +117,10 @@ the entrypoint, a verified bundle's model and wheelhouse) and builds
 installs from that context with `--no-index` and needs no network at build time,
 because the runtime has no third-party dependencies.
 
-The `cuda` and `rocm` directories contain a README rather than a Dockerfile: nothing
-in this repository would use the GPU until the UltraBERT checkpoint and runtime are
-pinned (JEV-002), and an image with a CUDA base that runs the CPU encoder would be a
-tag, not a capability. Apple MPS is not available in a Linux container and is not
+The `cuda` and `rocm` directories contain a README rather than a Dockerfile: the
+images install nothing from PyPI, so the UltraBERT backbone cannot run inside one
+yet, and no GPU runtime has been verified for it (JEV-030 030.8). An image with a
+CUDA base that runs the CPU encoder would be a tag, not a capability. Apple MPS is not available in a Linux container and is not
 claimed here.
 
 ## The release gate
@@ -141,7 +143,7 @@ than measuring something adjacent and calling it certified:
 
 | Check | Blocked on |
 | ----- | ---------- |
-| Pretrained baseline evaluated | a pinned UltraBERT checkpoint (JEV-002) |
+| Pretrained baseline evaluated | a zero-shot runner over the pinned checkpoint (JEV-030) |
 | Offline bundle signature verified | an operator signature (hashes alone verify, they do not authenticate) |
 | Clean installation without network access | a wheelhouse in the bundle |
 | Critical-class regression checks | a designated critical class; the harness refuses to invent one |
