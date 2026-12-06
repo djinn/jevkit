@@ -54,6 +54,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M checkpoint (JEV-030) | Pinned and verified: dmis-lab/UltraBERT-150M at `545ac9d9`, Apache-2.0, 151,032,576 parameters, four files hashed, CPU forward and backward passes run | [`docs/backbones/ultrabert-150m.md`](backbones/ultrabert-150m.md) |
 | UltraBERT 150M backbone in use | Loads a verified directory and produces 768-dim representations; the weights are a separate 760 MB download, MPS and CUDA are unverified, and no quality number exists for it | `tests/unit/kit/test_backbone.py`, `jevkit backbone status` |
+| Candidate descriptions (JEV-031) | Implemented: `descriptions` on the request, scored in place of the label name, carried through from SystemOne criteria. Order- and rename-invariance tested; paraphrase and ambiguity rows need the semantic encoder and are unmeasured | `tests/unit/kit/test_candidate_descriptions.py` |
 | `jevkit backbone status` / `verify` | Implemented; the pin, its digests and what it does not prove, plus a hash check that exits 1 on a mismatch | `tests/unit/kit/test_backbone_cli.py` |
 
 ## What the numbers mean

@@ -7,7 +7,7 @@ bridge is built, so training and inference cannot drift apart.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from jevkit_contracts.records import DecisionExample
@@ -51,6 +51,7 @@ def encode_examples(
     *,
     label_set: Sequence[str] | None = None,
     mode: str = "single_label",
+    descriptions: Mapping[str, str] | None = None,
 ) -> list[EncodedExample]:
     label_set = tuple(label_set) if label_set is not None else closed_label_set(examples)
     if not label_set:
@@ -69,7 +70,12 @@ def encode_examples(
     texts = [example.text for example in examples]
     text_vectors = encoder.encode(texts)
     ordered_candidates = sorted(candidate_labels)
-    cache = dict(zip(ordered_candidates, encoder.encode(ordered_candidates), strict=True))
+    # Descriptions, when the corpus supplies them, are what the head learns to
+    # score - the same substitution inference makes, so the two cannot disagree.
+    scored_texts = candidate_texts(ordered_candidates, descriptions)
+    cache = dict(
+        zip(ordered_candidates, encoder.encode(list(scored_texts)), strict=True)
+    )
 
     encoded: list[EncodedExample] = []
     for example, text_vector in zip(examples, text_vectors, strict=True):
@@ -98,22 +104,51 @@ def encode_examples(
     return encoded
 
 
+def candidate_texts(
+    choices: Sequence[str], descriptions: Mapping[str, str] | None = None
+) -> tuple[str, ...]:
+    """The text each candidate is scored as.
+
+    A description replaces the name rather than joining it: if both were scored,
+    a rename would change the answer, and "FRAUD" carrying more weight than the
+    sentence that defines it is exactly the fixed-label behaviour candidate
+    scoring exists to remove.
+    """
+
+    if not descriptions:
+        return tuple(choices)
+    texts: list[str] = []
+    for choice in choices:
+        described = (descriptions.get(choice) or "").strip()
+        texts.append(described or choice)
+    return tuple(texts)
+
+
 def encode_request(
     text: str,
     choices: Sequence[str],
     encoder: Encoder,
     feature_space: CandidateFeatureSpace,
+    *,
+    descriptions: Mapping[str, str] | None = None,
 ) -> tuple[tuple[str, ...], tuple[SparseVector, ...]]:
     """Encode an ad-hoc question and its candidate decisions (no labels needed)."""
 
     if not choices:
         raise EncodingError("at least one candidate is required")
     text_vector = encoder.encode_one(text)
-    choice_vectors = encoder.encode(list(choices))
+    choice_vectors = encoder.encode(list(candidate_texts(choices, descriptions)))
     return (
         tuple(choices),
         tuple(feature_space.build(text_vector, vector) for vector in choice_vectors),
     )
 
 
-__all__ = ["EncodedExample", "EncodingError", "closed_label_set", "encode_examples", "encode_request"]
+__all__ = [
+    "EncodedExample",
+    "EncodingError",
+    "candidate_texts",
+    "closed_label_set",
+    "encode_examples",
+    "encode_request",
+]

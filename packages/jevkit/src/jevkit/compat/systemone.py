@@ -38,7 +38,8 @@ something else.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from jevkit_contracts.decision import DecisionRequest
@@ -89,6 +90,14 @@ class _Question:
     type: str
     instructions: str
     levels: tuple[str, ...]
+    descriptions: Mapping[str, str] = field(default_factory=dict)
+    """What each candidate means, in the words of the request.
+
+    A ``choice`` question's criteria are exactly that: the sentence behind a
+    label. They are carried through to the scorer instead of being validated and
+    thrown away, which is the difference between accepting a document and
+    answering it.
+    """
 
 
 def answer_systemone(
@@ -115,6 +124,15 @@ def answer_systemone(
                 question=question.instructions or question.name,
                 context=state,
                 choices=tuple(candidates),
+                # SystemOne calls this "criteria". It is the same sentence a
+                # Jevkit caller passes as a candidate description, and validating
+                # it and then throwing it away would mean answering a different
+                # question than the document asked.
+                descriptions={
+                    label: question.descriptions[label]
+                    for label in candidates
+                    if label in question.descriptions
+                },
             )
         )
         answers[question.name] = _answer(question, response, candidates)
@@ -221,19 +239,26 @@ def _parse_question(
     instructions = _flatten(raw_instructions) if raw_instructions is not None else ""
     if raw.get("criteria") is not None:
         _check_depth(raw.get("criteria"), loc + ["criteria"])
-    levels = _parse_levels(name, kind, raw.get("criteria"), issues)
-    if levels is None:
+    parsed = _parse_levels(name, kind, raw.get("criteria"), issues)
+    if parsed is None:
         return None
-    return _Question(name=name, type=kind, instructions=instructions, levels=levels)
+    levels, descriptions = parsed
+    return _Question(
+        name=name,
+        type=kind,
+        instructions=instructions,
+        levels=levels,
+        descriptions=descriptions,
+    )
 
 
 def _parse_levels(
     name: str, kind: str, criteria: Any, issues: list[dict[str, Any]]
-) -> tuple[str, ...] | None:
+) -> tuple[tuple[str, ...], Mapping[str, str]] | None:
     loc = ["body", "questions", name, "criteria"]
     if kind == "noul":
         # criteria only explain what counts as yes; they do not name the candidates
-        return ()
+        return (), {}
     if kind == "choice":
         if not isinstance(criteria, dict) or not criteria:
             issues.append(_issue(loc, "must be a non-empty object of choice names", "missing"))
@@ -245,14 +270,22 @@ def _parse_levels(
         if any(not key.strip() for key in names):
             issues.append(_issue(loc, "choice names must be non-empty", "value_error"))
             return None
-        return names
+        descriptions = {str(key): _flatten(value) for key, value in criteria.items()}
+        if any(not text.strip() for text in descriptions.values()):
+            # An empty criterion is not a description; treat it as absent rather
+            # than scoring a blank sentence.
+            descriptions = {key: text for key, text in descriptions.items() if text.strip()}
+        return names, descriptions
     if not isinstance(criteria, list) or not criteria:
         issues.append(_issue(loc, "must be a non-empty list of ordered levels", "missing"))
         return None
     if len(criteria) > 10:
         issues.append(_issue(loc, "must hold at most 10 levels", "value_error"))
         return None
-    return tuple(_flatten(item) for item in criteria)
+    levels = tuple(_flatten(item) for item in criteria)
+    # For a score question the levels *are* their own descriptions: the contract
+    # says the criteria explain each level, and the level text is what it gives.
+    return levels, {level: level for level in levels}
 
 
 # -- capability and answers ----------------------------------------------

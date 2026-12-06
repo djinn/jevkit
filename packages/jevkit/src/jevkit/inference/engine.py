@@ -19,7 +19,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import Counter, deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -209,6 +209,7 @@ class DecisionEngine:
         *,
         context: str = "",
         decision_type: DecisionType = DecisionType.SINGLE_LABEL,
+        descriptions: Mapping[str, str] | None = None,
         request_id: str | None = None,
     ) -> DecisionResponse:
         """Convenience wrapper for the Python SDK."""
@@ -219,6 +220,7 @@ class DecisionEngine:
                 context=context,
                 choices=tuple(choices),
                 decision_type=decision_type,
+                descriptions=dict(descriptions or {}),
                 # ``None`` is fine: the request contract assigns an id, because a
                 # decision without a request id cannot be traced back to its ask.
                 request_id=request_id,
@@ -228,7 +230,11 @@ class DecisionEngine:
     # -- internals -------------------------------------------------------
     def _decide(self, request: DecisionRequest, started: float) -> DecisionResponse:
         labels, candidates = encode_request(
-            request.text, request.choices, self.encoder, self.head.feature_space
+            request.text,
+            request.choices,
+            self.encoder,
+            self.head.feature_space,
+            descriptions=request.descriptions,
         )
         scores = self.head.scores(candidates)
 

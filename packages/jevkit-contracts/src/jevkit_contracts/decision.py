@@ -26,6 +26,9 @@ MAX_QUESTION_CHARS = 4_096
 MAX_CONTEXT_CHARS = 200_000
 MAX_CHOICES = 64
 MAX_CHOICE_CHARS = 128
+MAX_DESCRIPTION_CHARS = 512
+"""A candidate description is a sentence, not a document: it is scored against
+the question, and a page of prose would be truncated by the encoder anyway."""
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _REASON_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
@@ -115,6 +118,12 @@ class DecisionRequest:
     ``choices`` are candidate decisions supplied at call time. Nothing about
     them is baked into the model, which is what makes task-zero-shot decisions
     possible (SPECS.md §8).
+
+    ``descriptions`` is optional and keyed by candidate name: a candidate the
+    model has never seen is only as meaningful as the sentence that explains it
+    ("FRAUD: unauthorised transactions, stolen cards"). When a candidate has a
+    description, that sentence - not the name - is what the model scores, so two
+    deployments that call the same concept PAYMENTS and BILLING still answer alike.
     """
 
     question: str
@@ -124,6 +133,7 @@ class DecisionRequest:
     request_id: str = field(default_factory=new_request_id)
     session_id: str | None = None
     ordinal_scale: tuple[str, ...] | None = None
+    descriptions: Mapping[str, str] = field(default_factory=dict)
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -191,6 +201,32 @@ class DecisionRequest:
         if self.decision_type is DecisionType.ORDINAL and self.ordinal_scale is not None:
             issues.extend(self._validate_ordinal_scale(choices))
 
+        if not isinstance(self.descriptions, Mapping):
+            issues.append(Issue("descriptions", "expected an object keyed by candidate"))
+        else:
+            unknown = [key for key in self.descriptions if key not in choices]
+            if unknown:
+                # Silently dropping it would mean the caller believing a sentence
+                # shaped the answer when nothing was scored with it.
+                issues.append(
+                    Issue(
+                        "descriptions",
+                        f"describes candidates that were not offered: {sorted(unknown)!r}",
+                    )
+                )
+            for key, value in self.descriptions.items():
+                if not isinstance(value, str):
+                    issues.append(Issue(f"descriptions[{key}]", "expected a string"))
+                elif not value.strip():
+                    issues.append(Issue(f"descriptions[{key}]", "must not be empty"))
+                elif len(value) > MAX_DESCRIPTION_CHARS:
+                    issues.append(
+                        Issue(
+                            f"descriptions[{key}]",
+                            f"at most {MAX_DESCRIPTION_CHARS} characters",
+                        )
+                    )
+
         if not isinstance(self.metadata, Mapping):
             issues.append(Issue("metadata", "expected an object"))
 
@@ -224,6 +260,8 @@ class DecisionRequest:
             payload["session_id"] = self.session_id
         if self.ordinal_scale is not None:
             payload["ordinal_scale"] = list(self.ordinal_scale)
+        if self.descriptions:
+            payload["descriptions"] = dict(self.descriptions)
         if self.metadata:
             payload["metadata"] = dict(self.metadata)
         return payload
@@ -245,6 +283,7 @@ class DecisionRequest:
                 "decision_type",
                 "session_id",
                 "ordinal_scale",
+                "descriptions",
                 "metadata",
             },
             "",
@@ -267,6 +306,10 @@ class DecisionRequest:
         scale = mapping.get("ordinal_scale")
         if scale is not None:
             scale = require_str_sequence(scale, "ordinal_scale", issues, max_items=MAX_CHOICES)
+        descriptions = mapping.get("descriptions", {})
+        if not isinstance(descriptions, Mapping):
+            issues.append(Issue("descriptions", "expected an object keyed by candidate"))
+            descriptions = {}
         metadata = mapping.get("metadata", {})
         if not isinstance(metadata, Mapping):
             issues.append(Issue("metadata", "expected an object"))
@@ -284,6 +327,7 @@ class DecisionRequest:
             "context": context,
             "choices": choices or (),
             "decision_type": decision_type,
+            "descriptions": dict(descriptions),
             "metadata": dict(metadata or {}),
         }
         if request_id is not None:

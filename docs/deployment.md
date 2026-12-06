@@ -56,6 +56,39 @@ jevkit serve --check            # load the bundle, print config and routes, exit
 Anything else is a 404. An unsupported method on a real path is a 405 with an
 `Allow` header, not `http.server`'s HTML 501.
 
+## Candidate descriptions (JEV-031)
+
+A request may explain what each candidate means:
+
+```json
+{"question": "Which department should handle this?",
+ "context": "My card has been stolen.",
+ "choices": ["FRAUD", "PAYMENTS"],
+ "descriptions": {"FRAUD": "unauthorised transactions, stolen cards",
+                  "PAYMENTS": "refunds, billing and card payments"}}
+```
+
+When a candidate has a description, that sentence - not the name - is what the
+model scores. That is what makes a rename a non-event: two deployments that call
+the same concept `PAYMENTS` and `BILLING` answer alike as long as the sentence is
+the same. The field is optional, and a request without it behaves exactly as it did
+before.
+
+Constraints, all enforced at parse time and reported as `SCHEMA_VALIDATION_FAILED`:
+
+* every key must be one of the offered `choices` - a description for a candidate
+  that was not offered is refused rather than silently ignored, because ignoring
+  it would let a caller believe a sentence shaped an answer it never reached;
+* values are non-empty strings of at most 512 characters;
+* a blank description is treated as absent, so the name is scored.
+
+Two honest limits. A model trained without descriptions scores them badly, because
+the candidate features it learned are the ones the names produced; descriptions are
+worth using when the training corpus carries them (JEV-033). And a candidate whose
+description is scored does not fall back to the name, so a nonsense description
+produces a confident nonsense answer - the description is the specification of the
+candidate, not a hint beside it.
+
 ## Errors
 
 Every failure is a typed JSON body - schema violation, oversized body, bad token,

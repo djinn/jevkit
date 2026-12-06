@@ -199,12 +199,22 @@ def test_a_score_is_the_probability_weighted_mean_of_the_level_indices(urgency_a
             },
         },
     )
+    # A score question's criteria *are* its levels, so the equivalent choice
+    # question has to describe each level with its own text. Sending "a LOW
+    # message" would be a different question, and since JEV-031 the description
+    # is scored, so the two would no longer agree - correctly.
     choice = _post(
         urgency_api,
         {
             "model": "jevkit-latest",
             "state": state,
-            "questions": {"urgency": _choice(instructions, URGENCY)},
+            "questions": {
+                "urgency": {
+                    "type": "choice",
+                    "instructions": instructions,
+                    "criteria": {level: level for level in URGENCY},
+                }
+            },
         },
     )
     answer = _decode(score)["answers"]["urgency"]
