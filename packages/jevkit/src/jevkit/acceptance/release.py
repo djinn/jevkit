@@ -487,7 +487,17 @@ def _check_pretrained_baseline(harness: _Harness) -> tuple[str, str, dict[str, A
             "floor instead, which is a different number",
             {"pinned_checkpoints": 0},
         )
-    return BLOCKED, "checkpoint pinning exists but the harness has no zero-shot runner", {}
+    # The pin is a claim about bytes, not about quality, and there is still nothing
+    # in this harness that scores an untrained encoder over a candidate set. Saying
+    # "blocked on the pin" now would be false; saying "blocked on a runner" is true.
+    return (
+        BLOCKED,
+        "a checkpoint is pinned (JEV-030) but this harness has no zero-shot runner: the "
+        "checklist evaluates a fine-tuned bundle, and a pretrained-backbone baseline needs "
+        "the encoder, a candidate set and a frozen suite it was never trained on (JEV-038). "
+        "No such measurement exists in this repository",
+        {"pinned_checkpoints": len(PINNED_CHECKPOINTS), "runner": None},
+    )
 
 
 def _check_fine_tuning(harness: _Harness) -> tuple[str, str, dict[str, Any]]:
@@ -1086,8 +1096,9 @@ def _report_warnings(harness: _Harness, results: Sequence[CheckResult]) -> list[
         )
     if any(result.check_id == "pretrained_baseline" and result.status == BLOCKED for result in results):
         warnings.append(
-            "no pretrained-backbone baseline was measured: the pinned checkpoint table is empty "
-            "(JEV-002), so the §35 reference workload cannot be run yet"
+            "no pretrained-backbone baseline was measured: a checkpoint is pinned (JEV-030) but "
+            "nothing here runs a zero-shot evaluation over it, so the §35 reference workload "
+            "cannot be run yet"
         )
     abstention = next(
         (result for result in results if result.check_id == "abstention"), None

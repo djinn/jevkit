@@ -5,13 +5,19 @@ decision head, calibration and governance layers above it are already written
 against the :class:`~jevkit.backbone.base.Encoder` protocol, so wiring in the
 verified checkpoint is a configuration change, not a rewrite.
 
-It is not exercised in CI because no verified checkpoint exists (JEV-002). What
-*is* tested is the failure path: loading it without torch, or without a verified
-pin, must fail loudly rather than quietly degrade to the reference encoder.
+It is not exercised in CI because the weights are a 760 MB download that is not in
+this repository: JEV-030 pinned every file and proved this path loads, but the
+artefact is distributed separately and torch is an optional extra. What *is* tested
+on every run is the failure path - loading without torch, without a verified pin, or
+from a directory whose bytes do not match the pin must fail loudly rather than
+quietly degrade to the reference encoder - plus the success path against a directory
+of stand-in files whose digests are pinned for the duration of the test.
 """
 
 from __future__ import annotations
 
+import importlib
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,6 +27,22 @@ from .verification import CheckpointVerification
 
 DEFAULT_MAX_TOKENS = 256
 """Quickstart workload limit (SPECS.md §35). Raising it costs quadratic attention."""
+
+
+def runtime_available() -> bool:
+    """Whether this interpreter can construct the encoder at all.
+
+    Separate from "is a checkpoint pinned", because the two answers differ: a
+    machine can have the pin and no torch, and reporting that as "available"
+    would send an operator looking for a checkpoint they already have.
+    """
+
+    for module in ("torch", "transformers"):
+        try:
+            importlib.import_module(module)
+        except ImportError:
+            return False
+    return True
 
 
 @dataclass
@@ -40,6 +62,12 @@ class UltraBertEncoder:
         if self.verification.backbone != "ultrabert-150m":
             raise BackboneNotAvailable(
                 f"verification is for {self.verification.backbone!r}, not ultrabert-150m"
+            )
+        if not os.path.isdir(self.checkpoint_path):
+            raise BackboneNotAvailable(
+                f"{self.checkpoint_path!r} is a file, not a checkpoint directory. The loader "
+                "needs the weights, config and tokenizer together; verify the directory with "
+                "'jevkit backbone verify --checkpoint-dir'."
             )
         self._load()
 
@@ -107,4 +135,4 @@ class UltraBertEncoder:
         )
 
 
-__all__ = ["DEFAULT_MAX_TOKENS", "UltraBertEncoder"]
+__all__ = ["DEFAULT_MAX_TOKENS", "UltraBertEncoder", "runtime_available"]

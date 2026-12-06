@@ -12,6 +12,7 @@ There is no third option by design: SPECS.md §2.1 rules out model optionality.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from typing import Any
 
@@ -19,11 +20,14 @@ from .base import BackboneNotAvailable, Encoder, SparseVector
 from .reference import ReferenceEncoder, ReferenceEncoderConfig
 from .verification import (
     CheckpointNotAvailable,
+    CheckpointVerification,
     CheckpointVerificationError,
     pinned_backbones,
     verification_status,
     verify_checkpoint,
+    verify_checkpoint_directory,
 )
+from .ultrabert import runtime_available
 
 REFERENCE_BACKBONE = "reference-hashing"
 ULTRA_BACKBONE = "ultrabert-150m"
@@ -54,15 +58,46 @@ def load_backbone(
                 "the ultrabert-150m backbone needs --checkpoint pointing at a verified "
                 "artefact; refusing to fall back to the reference encoder silently"
             )
-        verification = verify_checkpoint(
-            checkpoint_path, backbone=ULTRA_BACKBONE, expected_sha256=expected_sha256
-        )
+        if os.path.isdir(checkpoint_path):
+            # Every pinned file or none: a directory whose weights match but whose
+            # tokenizer does not is not the artefact the pin describes.
+            report = verify_checkpoint_directory(checkpoint_path, backbone=ULTRA_BACKBONE)
+            if not report.ok:
+                raise CheckpointVerificationError(_directory_problem(report))
+            weights = report.pin.weights
+            verification = CheckpointVerification(
+                backbone=ULTRA_BACKBONE,
+                path=os.path.abspath(checkpoint_path),
+                sha256=weights.sha256 if weights else report.pin.sha256,
+                bytes=weights.bytes if weights else 0,
+                pin=report.pin,
+            )
+        else:
+            # A single file still verifies against the pin, so an operator who has
+            # only the weights can see the digest match; loading needs the directory
+            # and the encoder says so.
+            verification = verify_checkpoint(
+                checkpoint_path, backbone=ULTRA_BACKBONE, expected_sha256=expected_sha256
+            )
         from .ultrabert import UltraBertEncoder
 
         return UltraBertEncoder(checkpoint_path=checkpoint_path, verification=verification)
 
     raise BackboneNotAvailable(
         f"unsupported backbone {spec!r}; version 1 ships {', '.join(SUPPORTED_BACKBONES)}"
+    )
+
+
+def _directory_problem(report: Any) -> str:
+    parts: list[str] = []
+    if report.missing:
+        parts.append("missing " + ", ".join(report.missing))
+    if report.mismatched:
+        parts.append("digest mismatch on " + ", ".join(report.mismatched))
+    return (
+        f"{report.directory} does not match the verified pin for {report.backbone!r}: "
+        + "; ".join(parts)
+        + ". Refusing to load a checkpoint whose bytes are not the verified artefact."
     )
 
 
@@ -78,12 +113,25 @@ def backbone_inventory() -> Sequence[dict[str, Any]]:
         }
     ]
     status = verification_status()
+    pinned = ULTRA_BACKBONE in pinned_backbones()
+    # "available" means this interpreter could load it now. A pin without torch is
+    # not availability, and doctor's job is to send the operator to the right fix.
+    if not pinned:
+        note = str(status["detail"])
+    elif not runtime_available():
+        note = (
+            "a checkpoint is pinned (JEV-030) but this interpreter has no torch or "
+            "transformers: install the 'ultrabert' extra, then point --checkpoint at a "
+            "directory that 'jevkit backbone verify' accepts"
+        )
+    else:
+        note = str(status["detail"])
     inventory.append(
         {
             "name": ULTRA_BACKBONE,
-            "available": ULTRA_BACKBONE in pinned_backbones(),
+            "available": pinned and runtime_available(),
             "certified": False,
-            "note": status["detail"],
+            "note": note,
         }
     )
     return inventory

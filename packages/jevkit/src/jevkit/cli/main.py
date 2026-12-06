@@ -45,6 +45,13 @@ from .data_cmds import (
     split_data,
 )
 from .diagnostics import collect_diagnostics, render as render_diagnostics
+from .backbone_cmds import (
+    BackboneCommandError,
+    render_status,
+    render_verification,
+    run_verify,
+    status_report,
+)
 from .paths import SPLIT_NAMES, ProjectPaths
 from ..api.server import serve
 from .train_cmds import (
@@ -82,6 +89,27 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="hardware and readiness diagnostics")
     doctor.add_argument("--json", action="store_true", help="emit the diagnostics as JSON")
     doctor.set_defaults(handler=_cmd_doctor)
+
+    backbone = subparsers.add_parser("backbone", help="inspect and verify the neural backbone")
+    backbone_sub = backbone.add_subparsers(dest="backbone_command", metavar="ACTION")
+
+    b_status = backbone_sub.add_parser(
+        "status", help="list the pinned checkpoints and what is still unverified"
+    )
+    b_status.add_argument("--json", action="store_true")
+    b_status.set_defaults(handler=_cmd_backbone_status)
+
+    b_verify = backbone_sub.add_parser(
+        "verify", help="hash a checkpoint directory and compare it with the pin"
+    )
+    b_verify.add_argument(
+        "--checkpoint-dir",
+        required=True,
+        help="directory holding the weights, config and tokenizer",
+    )
+    b_verify.add_argument("--backbone", default="ultrabert-150m")
+    b_verify.add_argument("--json", action="store_true")
+    b_verify.set_defaults(handler=_cmd_backbone_verify)
 
     init = subparsers.add_parser("init", help="create a new project")
     init.add_argument("name", help="project name (directory name if --directory is not given)")
@@ -395,6 +423,27 @@ def _imported_source(paths: ProjectPaths) -> str | None:
         return None
 
 # -- commands --------------------------------------------------------------
+def _cmd_backbone_status(args: argparse.Namespace) -> int:
+    report = status_report()
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(render_status(report))
+    return 0
+
+
+def _cmd_backbone_verify(args: argparse.Namespace) -> int:
+    report = run_verify(args.checkpoint_dir, backbone=args.backbone)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(render_verification(report))
+    # Exit 1 rather than 0 with a warning: a download job that pipes this into
+    # `&&` should stop, because loading a mismatched directory is what the pin
+    # exists to prevent.
+    return 0 if report["ok"] else 1
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     config = _config(args, required=False)
     profile = config.training.profile if config else "quickstart"
@@ -1054,6 +1103,7 @@ class _NullGuard:
 
 KNOWN_ERRORS = (
     CliError,
+    BackboneCommandError,
     ConfigError,
     ApiConfigError,
     DatasetCommandError,

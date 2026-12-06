@@ -20,9 +20,12 @@ from jevkit.backbone import (
 )
 from jevkit.backbone.verification import (
     PINNED_CHECKPOINTS,
+    ULTRA_BERT_150M,
+    ArtifactPin,
     CheckpointPin,
     register_pin,
     verify_checkpoint,
+    verify_checkpoint_directory,
 )
 
 
@@ -119,24 +122,104 @@ def test_pin_mismatch_refuses_to_load(tmp_path) -> None:
         load_backbone(ULTRA_BACKBONE, checkpoint_path=str(checkpoint))
 
 
-def test_matching_pin_but_no_torch_fails_with_install_hint(tmp_path) -> None:
-    checkpoint = tmp_path / "model.safetensors"
-    checkpoint.write_bytes(b"weights")
-    digest = hashlib.sha256(b"weights").hexdigest()
+def _pinned_directory(tmp_path, files: dict[str, bytes] | None = None) -> str:
+    """A directory of stand-in files with a pin that matches them.
+
+    The point is to reach the code *after* verification without a 760 MB download:
+    what the loader does with a verified directory and a missing runtime is a real
+    failure mode, and it is the one an operator hits first.
+    """
+
+    files = files or {"model.safetensors": b"weights", "config.json": b"{}"}
+    for name, payload in files.items():
+        (tmp_path / name).write_bytes(payload)
     register_pin(
         CheckpointPin(
             backbone=ULTRA_BACKBONE,
             revision="rev-1",
-            sha256=digest,
+            sha256=hashlib.sha256(b"weights").hexdigest(),
             license="apache-2.0",
             parameter_count=150_000_000,
             context_tokens=512,
             verified_by="release-engineering",
             verification_date="2026-08-20",
+            artifacts=tuple(
+                ArtifactPin(
+                    name=name,
+                    sha256=hashlib.sha256(payload).hexdigest(),
+                    bytes=len(payload),
+                )
+                for name, payload in files.items()
+            ),
         )
     )
+    return str(tmp_path)
+
+
+def test_matching_pin_but_no_torch_fails_with_install_hint(tmp_path) -> None:
+    directory = _pinned_directory(tmp_path)
     with pytest.raises(BackboneNotAvailable, match="jevkit\\[ultrabert\\]"):
+        load_backbone(ULTRA_BACKBONE, checkpoint_path=directory)
+
+
+def test_a_lone_weights_file_is_refused_before_it_is_loaded(tmp_path) -> None:
+    checkpoint = tmp_path / "model.safetensors"
+    checkpoint.write_bytes(b"weights")
+    _pinned_directory(tmp_path)
+    with pytest.raises(BackboneNotAvailable, match="not a checkpoint directory"):
         load_backbone(ULTRA_BACKBONE, checkpoint_path=str(checkpoint))
+
+
+def test_one_wrong_file_in_the_directory_refuses_the_whole_directory(tmp_path) -> None:
+    directory = _pinned_directory(tmp_path)
+    (tmp_path / "config.json").write_bytes(b'{"tampered": true}')
+    with pytest.raises(CheckpointVerificationError, match="config.json"):
+        load_backbone(ULTRA_BACKBONE, checkpoint_path=directory)
+
+
+def test_verify_checkpoint_directory_reports_every_file(tmp_path) -> None:
+    directory = _pinned_directory(tmp_path)
+    report = verify_checkpoint_directory(directory)
+    assert report.ok is True
+    assert report.missing == () and report.mismatched == ()
+    assert {item.name for item in report.artifacts} == {"model.safetensors", "config.json"}
+    assert report.to_dict()["ok"] is True
+
+
+def test_verify_checkpoint_directory_names_missing_and_mismatched_files(tmp_path) -> None:
+    directory = _pinned_directory(tmp_path)
+    os.remove(str(tmp_path / "config.json"))
+    (tmp_path / "model.safetensors").write_bytes(b"not the weights")
+    report = verify_checkpoint_directory(directory)
+    assert report.ok is False
+    problems = {item.name: item.problem for item in report.artifacts}
+    assert problems["model.safetensors"].startswith("sha256 mismatch: expected ")
+    assert problems["config.json"] == "missing"
+    assert set(report.missing) == {"config.json"}
+    assert set(report.mismatched) == {"model.safetensors"}
+
+
+def test_verify_checkpoint_directory_refuses_a_single_file(tmp_path) -> None:
+    _pinned_directory(tmp_path)
+    with pytest.raises(CheckpointNotAvailable, match="not a directory"):
+        verify_checkpoint_directory(str(tmp_path / "model.safetensors"))
+
+
+def test_the_real_pin_describes_four_files_and_names_what_is_unverified() -> None:
+    pin = ULTRA_BERT_150M
+    assert pin.repository == "dmis-lab/UltraBERT-150M"
+    assert len(pin.revision) == 40
+    assert {artifact.name for artifact in pin.artifacts} == {
+        "model.safetensors",
+        "config.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+    }
+    assert pin.weights is not None and pin.weights.name == "model.safetensors"
+    # Every digest is a full sha256, not a truncated display form.
+    assert all(len(artifact.sha256) == 64 for artifact in pin.artifacts)
+    # The pin states its own limits rather than letting a reader infer none.
+    assert "MPS and CUDA" in pin.notes and "unverified" in pin.notes.lower()
 
 
 def test_verify_checkpoint_accepts_an_out_of_band_digest(tmp_path) -> None:
@@ -196,11 +279,31 @@ def test_register_pin_rejects_placeholders() -> None:
         )
 
 
-def test_status_reports_the_open_blocker() -> None:
+def test_status_reports_the_open_blocker_when_nothing_is_pinned() -> None:
     status = verification_status()
     assert status["pinned"] == []
     assert status["unpinned"] == [ULTRA_BACKBONE]
     assert "JEV-002" in str(status["blocker"])
+
+
+def test_status_reports_the_pin_and_what_it_does_not_prove() -> None:
+    register_pin(ULTRA_BERT_150M)
+    status = verification_status()
+    assert status["pinned"] == [ULTRA_BACKBONE]
+    assert status["unpinned"] == []
+    assert "JEV-030" in str(status["blocker"])
+    # A pin says what the bytes are; it does not say how good the model is.
+    assert "zero-shot" in str(status["blocker"])
+    assert status["pins"][0]["repository"] == "dmis-lab/UltraBERT-150M"
+    assert len(status["pins"][0]["artifacts"]) == 4
+
+
+def test_a_pinned_backbone_is_not_reported_available_without_the_runtime() -> None:
+    register_pin(ULTRA_BERT_150M)
+    entry = {item["name"]: item for item in backbone_inventory()}[ULTRA_BACKBONE]
+    assert entry["available"] is False
+    assert "JEV-030" in entry["note"]
+    assert "torch" in entry["note"]
 
 
 def test_inventory_marks_certification_state() -> None:

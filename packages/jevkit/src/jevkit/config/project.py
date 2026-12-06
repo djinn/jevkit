@@ -577,9 +577,11 @@ class ProjectConfig:
         notes: list[str] = []
         if self.model.backbone == "ultrabert-150m":
             notes.append(
-                "model.backbone is ultrabert-150m: loading it needs a checkpoint whose sha256 "
-                "is registered in jevkit.backbone.verification.PINNED_CHECKPOINTS. That table "
-                "is empty until JEV-002 completes, so training will refuse to start."
+                "model.backbone is ultrabert-150m: loading it needs a checkpoint directory "
+                "whose every file matches jevkit.backbone.verification.PINNED_CHECKPOINTS. The "
+                "pin exists (JEV-030) but its 760 MB of weights are a separate download this "
+                "repository does not ship, so training refuses to start until they are present "
+                "and 'jevkit backbone verify --checkpoint-dir' passes."
             )
         elif self.model.backbone == "reference-hashing":
             notes.append(
@@ -621,7 +623,7 @@ class ProjectConfig:
             raise ConfigError(
                 f"model.checkpoint is the placeholder {checkpoint!r}; a placeholder is not a "
                 "verified artefact. Pin the sha256 of a checkpoint you have hashed yourself "
-                "(jevkit doctor reports the blocking task, JEV-002)."
+                "('jevkit backbone status' shows the pins that exist)."
             )
         if self.model.backbone == "ultrabert-150m" and not checkpoint:
             raise ConfigError(
@@ -643,9 +645,10 @@ project:
   offline: true
 
 model:
-  # SPECS.md §41 shows ultrabert-150m. That path needs a checkpoint whose sha256
-  # is registered in jevkit.backbone.verification.PINNED_CHECKPOINTS; the table
-  # is empty until JEV-002 is done, so training would refuse to start.
+  # SPECS.md §41 shows ultrabert-150m. That path needs a checkpoint directory that
+  # matches jevkit.backbone.verification.PINNED_CHECKPOINTS file by file ('jevkit
+  # backbone verify'). The weights are a separate 760 MB download and are not in
+  # this repository, so training would refuse to start without them.
   backbone: reference-hashing
   checkpoint: null
   revision: null
