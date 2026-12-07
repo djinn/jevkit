@@ -60,7 +60,7 @@ accuracy carries a 95% percentile bootstrap interval over per-example outcomes.
 | **Jevkit** (reference encoder, head-only) | **0.8315** | 0.818–0.844 | **0.8649** | 89.3% | 13.803 ms |
 
 Against the majority floor, keyword is +0.3464 accuracy (paired interval
-0.3299–0.3633) and TF-IDF centroid +0.7653 (0.7500–0.7812); both intervals exclude
+0.3292–0.3623) and TF-IDF centroid +0.7656 (0.7497–0.7808); both intervals exclude
 zero. Those differences say which baseline is better, not that either is good.
 Jevkit was not part of this paired comparison: it was served over HTTP after the
 baselines had been scored, and its interval is an independent one.
