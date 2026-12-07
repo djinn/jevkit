@@ -26,6 +26,7 @@ from jevkit_contracts.netguard import NetworkAccessBlocked, OfflineGuard
 from . import __version__
 from .adapters import BUILTIN_ADAPTERS, AdapterError, build_adapter
 from .datasets.io import DatasetFormatError, load_examples, read_jsonl
+from .datasets.provenance import caveat_for
 from .datasets.registry import all_suites, get_suite
 from .reports.writers import to_markdown, write_reports
 from .runners.runner import RunConfig, compare_adapters, run_benchmark
@@ -169,6 +170,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             dataset_id=dataset_id,
         )
     result["offline"] = {"guard": bool(args.offline), "outbound_attempts": len(guard.attempts)}
+    result["licence"] = _licence(args)
     written = write_reports(result, args.out, formats=_formats(args.format))
     result["reports"] = written
     if args.json:
@@ -206,6 +208,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             dataset_id=dataset_id,
         )
     result["offline"] = {"guard": bool(args.offline), "outbound_attempts": len(guard.attempts)}
+    result["licence"] = _licence(args)
     written = write_reports(result, args.out, formats=_formats(args.format), stem="comparison")
     result["reports"] = written
     if args.json:
@@ -431,6 +434,12 @@ def _load_data(args: argparse.Namespace) -> tuple[list[Any], list[Any] | None, s
     examples = load_examples(args.data)
     train_examples = read_jsonl(args.train_data) if args.train_data else None
     return examples, train_examples, os.path.basename(args.data)
+
+
+def _licence(args: argparse.Namespace) -> dict[str, Any]:
+    """The data's licence, resolved from the manifest beside it, never guessed."""
+
+    return caveat_for(args.data, suite_id=args.suite)
 
 
 def _config(args: argparse.Namespace) -> RunConfig:
