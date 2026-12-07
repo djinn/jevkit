@@ -6,8 +6,8 @@
 jevkit-bench adapters
 jevkit-bench suites
 jevkit-bench run --data claims.csv --model majority,tfidf-centroid --offline
-jevkit-bench compare --baseline majority --candidate local-jev \
-  --data claims.csv --json
+jevkit-bench compare --data claims.csv --baseline majority \
+  --model majority --model local-jev --json
 ```
 
 ## Adapters (JEV-007)
@@ -93,9 +93,15 @@ CSV:
 | Format | Contents |
 | ------ | -------- |
 | JSON | Everything, including per-example outcomes for reanalysis |
-| CSV | One row per repeat |
-| Markdown | The scorecard, per-class table, confusion matrix, latency, calibration, failure examples, reproducibility, caveats |
+| CSV | One row per repeat (per model per repeat in a comparison) |
+| Markdown | The scorecard, per-class table, confusion matrix, latency, calibration, failure examples, data licence, reproducibility, caveats |
 | HTML | One self-contained file, inline CSS, no scripts, no external assets |
+
+`compare` produces a different report from `run`, because the numbers are
+different: one row per model with its interval, its §10 verdict and the paired
+difference against the baseline. The writer picks that shape from the result
+itself, so a comparison can no longer be rendered as a single run that measured
+nothing.
 
 The Markdown scorecard prints the SPECS.md §10 target and a verdict beside every
 measurement, including rows the run cannot measure:
@@ -167,9 +173,14 @@ so the coverage of the tree is visible without reading seven files.
 
 `benchmarks/` holds one `task.json` per family - public, enterprise, streaming,
 knowledge editing, hardware - describing what is measured and what the family waits
-for. `jevkit-bench tasks --directory benchmarks` lists them. No task is runnable today:
-every public suite is still waiting on licence review and a pinned revision, and each
-file says so.
+for. `jevkit-bench tasks --directory benchmarks` lists them. No task is runnable
+today: the five P0 public suites have a reviewed licence and a pinned revision but
+no reviewed task transformation, so `jevkit-bench suites` refuses them and each
+task file says what is missing.
+
+The first public suite to be run end to end went through `--data` instead, with
+a locally fetched copy: [`benchmarks/banking77.md`](benchmarks/banking77.md) records
+that run, its numbers, its licence notice and what it does not establish.
 
 ## Offline runs
 
@@ -178,6 +189,32 @@ file says so.
 report. "External data transfer: 0 bytes" is then a measurement rather than a
 claim. Loopback stays open, because the point of the HTTP adapter is to measure a
 local deployment.
+
+## Data licence travels with the report
+
+A benchmark report is a derived work. The numbers in it come from somebody else's
+corpus, so the licence has to travel with them: a CSV pasted into a deck has no
+footnote field, and a Markdown table copied into a ticket loses the comment above
+it. Every format therefore carries the caveat itself.
+
+| Where | What it says |
+| ----- | ------------ |
+| Markdown / HTML | A `## Data licence` section: status, SPDX identifier, redistribution verdict, source and pinned revision, and the attribution notice |
+| CSV | `licence`, `licence_revision` and `redistribution` columns, repeated on every row |
+| JSON | A `licence` object with the same fields plus the evidence URLs |
+| Console | `jevkit-bench suites` prints the licence and revision per suite before any run exists |
+
+The caveat is resolved, not assumed. `jevkit-bench` looks for a `jevkit-suite/1`
+manifest beside the data file; failing that it uses the review register in
+`jevkit_bench.datasets.licences`; failing that the run is labelled `unknown` with a
+notice saying the operator supplied the file and this report makes no claim about
+redistributing it. An unreviewed file is not guessed to be permissive, and a
+corpus with per-source terms (MNLI) stays `restricted` even when an operator
+overrides the fetch refusal with `--allow-restricted`.
+
+Suites that carry share-alike terms get a different caveat: a published report or a
+derived suite inherits that licence, so the report says so rather than letting the
+reader assume the numbers are free to reuse.
 
 ## Energy and hardware
 

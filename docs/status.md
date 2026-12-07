@@ -46,6 +46,8 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Task definitions (`benchmarks/`) | Implemented; six families, every task names its blocker | `tests/unit/bench/test_tasks.py` |
 | Multilingual tasks (JEV-023) | Descriptors only; no number exists, the reference encoder is English-only | `benchmarks/multilingual/` |
 | Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |
+| Data licence in every report (JEV-038) | Implemented: manifest → register → `unknown`, never assumed permissive; Markdown/HTML section, three CSV columns, JSON object | [`docs/benchmarking.md`](benchmarking.md), `tests/unit/bench/test_licences.py` |
+| First public suite run locally (BANKING77) | Done through `--data` at the pinned revision: 3,080 test examples, Jevkit 0.8315 accuracy / 0.8649 Macro-F1 (target 0.95) with the reference hashing encoder. Not a registered suite: no reviewed transformation exists | [`docs/benchmarks/banking77.md`](benchmarks/banking77.md) |
 | Offline bundle build and verification | Implemented | `tests/integration/test_offline_bundle.py` |
 | Security controls | Implemented and tested | `tests/security/test_controls.py` |
 | Python SDK (`from jevkit import DecisionEngine`) | Implemented; a shape over the served engine | `tests/unit/kit/test_sdk.py` |
@@ -77,12 +79,12 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 Numbers on this page are produced, not remembered. On a clean checkout:
 
 ```console
-$ make unit          # 703 passed
+$ make unit          # 848 passed
 $ make integration   # 91 passed
 $ make security      # 20 passed
 $ make regression    # 8 passed
 $ make acceptance    # 8 passed (the §36 checklist harness reports 18 / 22)
-$ make lint          # 161 files clean
+$ make lint          # 176 files clean
 ```
 
 If those counts drift, the page is stale and the counts are what is wrong - not
@@ -90,11 +92,14 @@ the tests. `make doctor` runs the hardware diagnostics the quickstart shows.
 
 ## Known gaps
 
-1. No pinned UltraBERT checkpoint, so the §35 reference workload (BANKING77-derived
-   500/200/500) has not been run. The leaderboards therefore have no verified suite
-   to rank: the boards exist and every entry on them today is a local run.
+1. The UltraBERT checkpoint is pinned (JEV-030) but its 760 MB of weights are a
+   separate download this repository does not ship, and no zero-shot runner exists
+   to score them. So the §35 reference workload (BANKING77-derived 500/200/500)
+   has not been run, and the leaderboards have no verified suite to rank: the
+   boards exist and every entry on them is a local run.
 2. No pretrained baseline, therefore no "beats baseline" claim against anything
-   but the majority-class floor.
+   but the majority-class floor. The BANKING77 run beats three statistical
+   baselines, not a transformer, and its Macro-F1 (0.8649) is below the §10 target.
 3. A fitted gate has only ever been fitted on synthetic, separable data, where the
    model is already right and every scale stays at zero. Whether compiled
    knowledge can move a score on a real workload is unmeasured, which is the
