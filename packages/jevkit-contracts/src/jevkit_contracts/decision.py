@@ -24,7 +24,15 @@ from .validation import (
 
 MAX_QUESTION_CHARS = 4_096
 MAX_CONTEXT_CHARS = 200_000
-MAX_CHOICES = 64
+MAX_CHOICES = 255
+"""Candidate cap, aligned with the SystemOne contract this deployment also serves.
+
+It was 64, which was a Jevkit-only limit: a Jev client may legally send 255 choice
+names, so a document that the protocol allows was refused by the implementation
+claiming to speak it. The cost of scoring 255 candidates instead of 64 is 255
+cheap projections per request (the text is encoded once), which is the same order
+as the candidate batching the feature builder already does.
+"""
 MAX_CHOICE_CHARS = 128
 MAX_DESCRIPTION_CHARS = 512
 """A candidate description is a sentence, not a document: it is scored against
