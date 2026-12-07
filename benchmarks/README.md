@@ -23,10 +23,11 @@ $ jevkit-bench tasks --directory benchmarks
 ```
 
 Every task today is `blocked` or a `template`, and each one names its blocker. The
-public suite registry (§6.1) has no verified suite: no licence review, no pinned
-revision, no reviewed transformation. A repository that shipped a runnable task
-pointing at whatever the model hub serves today would be publishing a moving
-target as a benchmark.
+public suite registry (§6.1) has no *verified* suite: all five P0 suites have a
+completed licence review and a pinned revision ([docs/licences.md](../docs/licences.md)),
+but no reviewed task transformation exists yet, so none is runnable. A repository
+that shipped a runnable task pointing at whatever the model hub serves today would
+be publishing a moving target as a benchmark.
 
 `status` has three values:
 

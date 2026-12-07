@@ -245,27 +245,51 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_suites(args: argparse.Namespace) -> int:
     suites = all_suites()
     if args.json:
-        print(
-            json.dumps(
-                [asdict(suite) for suite in suites],
-                indent=2,
-                sort_keys=True,
-            )
-        )
+        payload = []
+        for suite in suites:
+            entry = asdict(suite)
+            review = suite.licence
+            entry["licence"] = review.to_dict() if review else None
+            entry["blocker"] = suite.blocker
+            entry["internal"] = suite.source == "internal"
+            payload.append(entry)
+        print(json.dumps(payload, indent=2, sort_keys=True))
         return EXIT_OK
     print(f"{len(suites)} suites in the registry")
     print("")
-    print("| Suite | Priority | Task | Verified | Blocker |")
-    print("| ----- | -------- | ---- | -------- | ------- |")
+    print("| Suite | Priority | Task | Licence | Revision | Verified |")
+    print("| ----- | -------- | ---- | ------- | -------- | -------- |")
     for suite in suites:
+        review = suite.licence
+        if suite.source == "internal":
+            # These are our own suite shapes, not third-party corpora: there is no
+            # grant to read, and printing "unreviewed" would suggest otherwise.
+            licence = "internal"
+        else:
+            licence = ", ".join(review.spdx) if review else "unreviewed"
+        revision = review.revision[:12] if review else "-"
         print(
-            f"| {suite.suite_id} | {suite.priority} | {suite.task} | "
-            f"{'yes' if suite.verified else 'NO'} | {suite.blocked_reason or '-'} |"
+            f"| {suite.suite_id} | {suite.priority} | {suite.task} | {licence} | "
+            f"{revision} | {'yes' if suite.verified else 'NO'} |"
         )
     print("")
+    reviewed = [
+        suite for suite in suites if suite.licence is not None and suite.source != "internal"
+    ]
+    if reviewed:
+        print(
+            f"{len(reviewed)} of {len(suites)} suites have a completed licence review; "
+            "none has a reviewed task transformation, so none is runnable."
+        )
+        print("")
+        print("| Suite | What is still missing |")
+        print("| ----- | --------------------- |")
+        for suite in reviewed:
+            print(f"| {suite.suite_id} | {suite.blocker} |")
+        print("")
     print(
-        "No public suite is verified yet: none has been imported, licence-reviewed and "
-        "hashed. Use --data to run against a local copy in the documented format."
+        "Use --data to run against a local copy in the documented format; a suite is only "
+        "verified when its licence, revision and transformation have all been reviewed."
     )
     return EXIT_OK
 
@@ -392,7 +416,7 @@ def _load_data(args: argparse.Namespace) -> tuple[list[Any], list[Any] | None, s
         if not suite.verified:
             raise BenchError(
                 f"suite {suite.suite_id!r} is registered but not verified: "
-                f"{suite.blocked_reason}. Supply --data with a local copy in the documented "
+                f"{suite.blocker}. Supply --data with a local copy in the documented "
                 "format instead."
             )
         raise BenchError(

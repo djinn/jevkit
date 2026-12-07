@@ -1,15 +1,19 @@
 """The public suite registry (SPECS.md §6.1).
 
-Every entry records what the specification *proposes*, not what has been
-verified. ``verified`` is ``False`` for all of them today: no licence review has
-been completed, no revision has been pinned and no transformation has been
-implemented or reviewed. Bench refuses to run a suite whose manifest is missing
-rather than silently downloading whatever the hub serves today.
+Every entry records what the specification *proposes* plus whatever has actually
+been verified. As of 2026-12-04 the licence of every P0 suite has been read and a
+revision pinned (:mod:`jevkit_bench.datasets.licences`); no transformation has
+been written or reviewed, so ``verified`` is still ``False`` everywhere and the
+blocker names the *next* missing thing instead of the whole list. Bench refuses to
+run a suite whose manifest is missing rather than silently downloading whatever
+the hub serves today.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from .licences import LicenceReview, get_review
 
 
 class SuiteNotAvailable(RuntimeError):
@@ -28,6 +32,42 @@ class SuiteDefinition:
     transformation: str = ""
     verified: bool = False
     blocked_reason: str = "licence review, revision pinning and task transformation pending"
+
+    @property
+    def licence(self) -> LicenceReview | None:
+        return get_review(self.suite_id)
+
+    @property
+    def blocker(self) -> str:
+        """What is missing *now*, computed from the review rather than restated.
+
+        A blocker string that is typed out per suite drifts from the review it is
+        supposed to describe; this one cannot, because it reads the review.
+        """
+
+        if self.source == "internal":
+            # Not a licence question: nobody has authored the data yet. Saying
+            # "licence review pending" for our own suite would send a reader
+            # looking for a grant that does not exist.
+            return (
+                "internal suite: the examples have not been authored, so there is nothing "
+                "to run; authoring them is JEV-038 work, not a licensing question"
+            )
+        review = self.licence
+        if review is None:
+            return self.blocked_reason
+        if not review.redistributable:
+            return (
+                f"licence reviewed {review.reviewed_on}: {' + '.join(review.spdx)} with "
+                "per-source terms, so no single grant can be quoted; local evaluation only, "
+                "nothing redistributed from here. The reviewed task transformation is also "
+                "still missing"
+            )
+        return (
+            f"licence reviewed {review.reviewed_on} ({', '.join(review.spdx)}, "
+            f"revision {review.revision[:12]} pinned); the task transformation is not "
+            "implemented or reviewed yet"
+        )
 
     @property
     def available(self) -> bool:
@@ -190,7 +230,7 @@ def require_available(suite_id: str) -> SuiteDefinition:
     suite = get_suite(suite_id)
     if not suite.available:
         raise SuiteNotAvailable(
-            f"suite {suite_id!r} cannot run: {suite.blocked_reason}. Import a local copy, "
+            f"suite {suite_id!r} cannot run: {suite.blocker}. Import a local copy, "
             "review its licence and pass it with --data until the suite is verified."
         )
     return suite

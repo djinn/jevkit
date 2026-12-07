@@ -40,7 +40,8 @@ def test_suites_lists_every_registered_suite_and_says_none_are_verified(capsys):
     assert f"{len(all_suites())} suites in the registry" in out
     assert "banking77" in out
     assert "| NO |" in out
-    assert "No public suite is verified yet" in out
+    assert "5 of 21 suites have a completed licence review" in out
+    assert "a suite is only verified when its licence, revision and transformation" in out
 
 
 def test_suites_json_is_machine_readable(capsys):

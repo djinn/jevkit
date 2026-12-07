@@ -18,10 +18,9 @@
     "structured_output_validity"
   ],
   "requires": [
-    "a licence review per suite",
-    "a pinned dataset revision",
-    "a reviewed task transformation"
+    "a reviewed task transformation per suite (the licence review and revision pin were completed 2026-12-04)",
+    "a leakage-safe split of each transformed suite"
   ],
   "status": "blocked",
-  "blocked_reason": "no public suite is verified: licence review, revision pinning and task transformation are pending for every P0 suite"
+  "blocked_reason": "licences and revisions are reviewed for all five P0 suites ('jevkit-bench suites' shows them), but no task transformation has been written or reviewed, so the suites are not runnable. MNLI is restricted to local evaluation: its premise text carries four different grants and no single licence can be quoted for redistribution"
 }

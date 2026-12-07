@@ -42,6 +42,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Active learning (`jevkit data review`) | Implemented; four of the five §14.5 signals | `tests/unit/kit/test_active_learning.py` |
 | Learned knowledge gate (`jevkit knowledge gate`) | Implemented; fitted per artifact version | `test_knowledge_cli.py` |
 | Bench adapter contract, baselines, HTTP adapter | Implemented | `test_adapters.py` |
+| Public suite licence review (JEV-038) | Done for the five P0 suites: licence read, SPDX recorded, revision pinned, redistribution verdict per suite (MNLI restricted). No transformation exists, so no suite is verified | `tests/unit/bench/test_licences.py`, [`docs/licences.md`](licences.md) |
 | Task definitions (`benchmarks/`) | Implemented; six families, every task names its blocker | `tests/unit/bench/test_tasks.py` |
 | Multilingual tasks (JEV-023) | Descriptors only; no number exists, the reference encoder is English-only | `benchmarks/multilingual/` |
 | Repeated runs, bootstrap intervals, reports | Implemented | `test_runner.py`, `test_reports.py` |

@@ -140,7 +140,7 @@ def load_task(path: str) -> TaskDefinition:
         if status == "ready" and not suite.verified:
             raise TaskError(
                 f"{path}: the task is 'ready' but suite {suite_id!r} is still blocked "
-                f"({suite.blocked_reason}); a task cannot be runnable on an unverified suite"
+                f"({suite.blocker}); a task cannot be runnable on an unverified suite"
             )
 
     measures = tuple(str(item) for item in payload.get("measures") or ())
