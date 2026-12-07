@@ -31,6 +31,7 @@ from jevkit_contracts.records import DecisionExample
 
 from ..backbone import REFERENCE_BACKBONE, Encoder, load_backbone
 from ..calibration.calibrator import Calibration, calibrate
+from ..calibration.diagnostics import diagnose_classes, diagnose_training, failing
 from ..config import ProjectConfig, resolve_profile, train_config
 from ..decision_head.features import CandidateFeatureSpace
 from ..decision_head.model import DecisionHead
@@ -48,7 +49,9 @@ from ..export.quantize import QuantizationError
 from ..inference.engine import DecisionEngine
 from ..training.dataset import closed_label_set, encode_examples
 from ..training.trainer import (
+    EpochStats,
     TrainingError,
+    TrainingHistory,
     latest_checkpoint,
     resume,
     train_head,
@@ -175,6 +178,12 @@ def train_model(
     head.trained_examples = len(train_examples)
     duration = round(time.perf_counter() - started, 3)
 
+    # The curve is checked before the bundle is written, so a run whose last
+    # epoch memorised says so in the artefact rather than only in a log nobody
+    # reads. It does not abort: the harness already ships the best-validation
+    # weights, and refusing to write them would throw away a usable model.
+    curve_findings = diagnose_training(history)
+
     audit_report = {
         "kind": "training_report",
         "profile": profile.name,
@@ -199,6 +208,7 @@ def train_model(
         },
         "dataset_manifest": _dataset_manifest_digest(paths),
         "duration_seconds": duration,
+        "findings": [finding.to_dict() for finding in curve_findings],
         "notes": notes,
     }
 
@@ -244,6 +254,7 @@ def train_model(
         "abstention_threshold": round(calibration.abstention_threshold, 6),
         "calibration_fitted": calibration.fitted,
         "calibration_satisfied": calibration.satisfied,
+        "findings": [finding.to_dict() for finding in curve_findings],
         "notes": notes,
     }
 
@@ -303,7 +314,22 @@ def evaluate_split(
             f"no {split} example could be scored; every example lacked candidates or a single label"
         )
 
+    findings = list(
+        diagnose_classes(
+            truths,
+            [response.decision or "<abstained>" for response in responses],
+        )
+    )
+    history_path = paths.training_history
+    if os.path.exists(history_path):
+        with open(history_path, encoding="utf-8") as handle:
+            training = json.load(handle)
+        findings.extend(_curve_findings(training.get("history", {})))
+
     report = evaluate_responses(truths, responses).to_dict()
+    report["findings"] = [finding.to_dict() for finding in findings]
+    # A verdict, not a vibe: 'fail' means one of the JEV-037 conditions holds.
+    report["verdict"] = "fail" if failing(findings) else "pass"
     report["split"] = split
     report["dataset"] = example_path
     report["model_version"] = engine.model_version
@@ -423,6 +449,39 @@ def _dataset_manifest_digest(paths: ProjectPaths) -> str | None:
         return None
     with open(paths.dataset_manifest, encoding="utf-8") as handle:
         return json.load(handle).get("manifest_hash")
+
+
+def _curve_findings(history_payload: Any) -> tuple[Any, ...]:
+    """Re-run the training-curve checks from the stored report.
+
+    Evaluation has no in-memory history - it loads a bundle hours later - so the
+    curve is rebuilt from `artifacts/training_history.json` rather than assumed
+    healthy. If the file is absent or from an older schema, there is nothing to
+    check and nothing is claimed.
+    """
+
+    if not isinstance(history_payload, dict) or not history_payload.get("epochs"):
+        return ()
+    try:
+        epochs = [
+            EpochStats(
+                epoch=int(item["epoch"]),
+                train_loss=float(item["train_loss"]),
+                validation_macro_f1=item.get("validation_macro_f1"),
+                validation_accuracy=item.get("validation_accuracy"),
+                seconds=float(item.get("seconds", 0.0)),
+            )
+            for item in history_payload["epochs"]
+        ]
+    except (KeyError, TypeError, ValueError):
+        return ()
+    history = TrainingHistory(
+        epochs=epochs,
+        best_epoch=int(history_payload.get("best_epoch", 0)),
+        best_validation_macro_f1=float(history_payload.get("best_validation_macro_f1", 0.0)),
+        stopped_early=bool(history_payload.get("stopped_early", False)),
+    )
+    return diagnose_training(history)
 
 
 def _model_warnings(engine: DecisionEngine) -> tuple[str, ...]:

@@ -47,6 +47,30 @@ Accuracy counts an abstention as an incorrect answer; selective accuracy does no
 `jevkit evaluate` prints both, so a model that answers 40% of traffic cannot look
 accurate by staying silent.
 
+## Diagnostics that can fail a run (JEV-037)
+
+`jevkit evaluate` ends with a verdict, and three conditions make it `fail`:
+
+* **`SILENT_CLASS`** - a class with at least 5 evaluation examples received no
+  predictions at all. This is the failure that was measured against Jev: a
+  three-class model predicted one class zero times in 21 examples while its
+  confidence stayed at 0.98. The finding names the class, its support and where
+  its examples went.
+* **`CRITICAL_RECALL`** - a class designated critical fell below its recall floor.
+  There is no default floor on purpose: how expensive a miss is, is the
+  operator's judgement, so the threshold is supplied rather than assumed.
+* **`VALIDATION_DIVERGENCE`** - training loss fell while validation macro-F1 fell
+  with it. The harness already ships the best-validation weights; this finding
+  makes sure the numbers quoted are that epoch's.
+
+Two warnings accompany them: predictions that are at least 80% one class in a
+problem with three or more classes, and a run whose best epoch was not its last.
+
+A failing verdict makes `jevkit evaluate` exit 1. `--allow-findings` changes the
+exit code and nothing else - the findings stay in the text output and in the
+report, because a flag that hid them would be a way of passing by not looking.
+Thresholds live in `jevkit.calibration.diagnostics.DiagnosticThresholds`.`
+
 ## Resuming
 
 Checkpoints are written to `artifacts/checkpoints/checkpoint-epochNNN.json` after
@@ -77,7 +101,7 @@ A profile's own budget (see [hardware.md](hardware.md)) applies when
 | Path | Contents |
 | ---- | -------- |
 | `model/` | head, calibration, decision schema, encoder state, audit report, manifest |
-| `artifacts/training_history.json` | per-epoch losses and validation scores, profile, seed, notes |
+| `artifacts/training_history.json` | per-epoch losses and validation scores, profile, seed, diagnostics, notes |
 | `artifacts/checkpoints/` | resumable epoch checkpoints |
 | `artifacts/evaluation.json` | the last `jevkit evaluate` report |
 

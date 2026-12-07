@@ -174,6 +174,12 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--split", default="test", choices=SPLIT_NAMES)
     evaluate.add_argument("--model", default=None, help="model directory (default: ./model)")
     evaluate.add_argument("--json", action="store_true")
+    evaluate.add_argument(
+        "--allow-findings",
+        action="store_true",
+        help="exit 0 even when a JEV-037 failure condition holds (the findings are still "
+        "reported; this flag changes the exit code, not the verdict)",
+    )
     evaluate.set_defaults(handler=_cmd_evaluate)
 
     export = subparsers.add_parser("export", help="export the trained model")
@@ -647,9 +653,10 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     _config(args, required=False)
     paths = _paths(args)
     report = evaluate_split(paths, split=args.split, model_directory=args.model)
+    verdict = report.get("verdict", "pass")
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
-        return 0
+        return 0 if verdict == "pass" or args.allow_findings else 1
     print(f"Evaluation on the {report['split']} split")
     print("")
     print(f"Examples: {report['n']} (scored {report['n'] - report['skipped_examples']}, "
@@ -676,8 +683,19 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         for code, count in report["reason_codes"].items():
             print(f"  {code}: {count}")
     print("")
+    findings = report.get("findings") or []
+    if findings:
+        # Printed before the path to the report, because this is the part that can
+        # change what the reader does next.
+        print("Diagnostics (JEV-037):")
+        for finding in findings:
+            print(f"  [{finding['severity']}] {finding['code']}: {finding['message']}")
+        print("")
+    print(f"Verdict: {verdict}")
     print(f"Report written to: {paths.evaluation_report}")
     _print_notes(list(report["warnings"]) + list(report.get("notes", [])))
+    if verdict != "pass" and not args.allow_findings:
+        return 1
     return 0
 
 
