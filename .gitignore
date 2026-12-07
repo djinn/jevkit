@@ -234,3 +234,5 @@ checkpoints/
 site/
 .pytest_cache/
 .ruff_cache/
+data/suites/
+/reports/
