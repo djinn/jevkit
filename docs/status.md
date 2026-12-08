@@ -57,6 +57,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M checkpoint (JEV-030) | Pinned and verified: dmis-lab/UltraBERT-150M at `545ac9d9`, Apache-2.0, 151,032,576 parameters, four files hashed, CPU forward and backward passes run | [`docs/backbones/ultrabert-150m.md`](backbones/ultrabert-150m.md) |
 | UltraBERT 150M backbone in use | Loads a verified directory and produces 768-dim representations; the weights are a separate 760 MB download, MPS and CUDA are unverified, and no quality number exists for it | `tests/unit/kit/test_backbone.py`, `jevkit backbone status` |
+| Backbones above 150M | Surveyed, and one measured: `UltraBERT-380M` loads (377,537,536 parameters, same tokenizer digests as the pin) at ~2× the RAM and 1,541 ms for a 77-candidate decision; nine further permissive checkpoints are listed with licence, context and pin-readiness. No quality number exists for any of them, so none is a substitute | [`docs/backbones/candidates.md`](backbones/candidates.md) |
 | Class-collapse and divergence diagnostics (JEV-037) | Implemented: silent class, critical recall and validation divergence fail `jevkit evaluate`; lop-sided predictions and a best-epoch-not-last run warn. Thresholds are arguments, not constants | `tests/unit/kit/test_diagnostics.py` |
 | Candidate descriptions (JEV-031) | Implemented: `descriptions` on the request, scored in place of the label name, carried through from SystemOne criteria. Order- and rename-invariance tested; paraphrase and ambiguity rows need the semantic encoder and are unmeasured | `tests/unit/kit/test_candidate_descriptions.py` |
 | `jevkit backbone status` / `verify` | Implemented; the pin, its digests and what it does not prove, plus a hash check that exits 1 on a mismatch | `tests/unit/kit/test_backbone_cli.py` |
@@ -68,6 +69,10 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
   `--json`, and in `GET /v1/models`.
 * Latency is measured on the machine that ran it. There is no certified laptop
   profile yet, so no latency figure here is a §37 acceptance result.
+* Scoring a decision means encoding the question *and every candidate*: at 77
+  candidates that is 694 ms per decision with the pinned 150M encoder and 1,541 ms
+  with the 380M, against a 200 ms P95 target. Candidate-vector caching, not a
+  smaller model, is what makes the latency target reachable.
 * Energy per decision is reported as `null`. Nothing measures it, and a plausible
   number in that field would be worse than an empty one.
 * The 60-minute quickstart promise is a budget, not a measurement: the harness

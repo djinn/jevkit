@@ -172,3 +172,16 @@ The consequence is written into the code rather than only into this page:
 zero-shot baseline and MPS/CUDA verification"*, `backbone_inventory()` says a
 pinned backbone is **not available** when torch is missing, and `jevkit doctor`
 prints both. A pin that made a model look finished would be worse than no pin.
+
+## The next size up
+
+`dmis-lab/UltraBERT-380M` (revision `671a38c0…`, Apache-2.0) is the same family one
+size larger: identical tokenizer digests, identical architecture, 1024 hidden
+instead of 768. It loads here — 377,537,536 parameters, 218/218 gradients, ~3.5 GB
+peak RSS — but it is **not** pinned, and no quality number exists for it.
+
+[`candidates.md`](candidates.md) lists it alongside twelve other permissive encoders
+(ModernBERT-large, GTE-large, BGE, E5, Arctic, Qwen3-Embedding, Harrier, DeBERTa v3),
+with licence, context, native-support and pin-readiness per row, the measured cost of
+a 77-candidate decision at both sizes, and the decision rule that would have to be
+followed before any of them replaced this pin.
