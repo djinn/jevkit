@@ -583,6 +583,14 @@ class ProjectConfig:
                 "repository does not ship, so training refuses to start until they are present "
                 "and 'jevkit backbone verify --checkpoint-dir' passes."
             )
+        elif self.model.backbone == "qwen3-embedding-0.6b":
+            notes.append(
+                "model.backbone is qwen3-embedding-0.6b: a verified Apache-2.0 contrastive "
+                "encoder (JEV-030) whose 1.19 GB of bf16 weights are a separate download this "
+                "repository does not ship. It loads as float32 on CPU (~2.4 GB of RAM), encodes "
+                "a text in roughly 120 ms here, and has a zero-shot number on BANKING77 but no "
+                "fine-tuned comparison: do not read its results as a Jevkit quality claim."
+            )
         elif self.model.backbone == "reference-hashing":
             notes.append(
                 "model.backbone is the reference hashing encoder, not UltraBERT; quality "

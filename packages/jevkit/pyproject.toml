@@ -13,9 +13,9 @@ authors = [{ name = "Jevkit Engineering" }]
 dependencies = ["jevkit-contracts>=0.1.0"]
 
 [project.optional-dependencies]
-# The runtime is standard library only. These extras are for the certified
-# UltraBERT path and the optional FastAPI adapter; neither is imported unless the
-# operator asks for it.
+# The runtime is standard library only. These extras are for the neural backbones
+# (UltraBERT and Qwen3-Embedding both run through this one) and the optional FastAPI
+# adapter; neither is imported unless the operator asks for it.
 ultrabert = ["torch>=2.3", "transformers>=4.42", "safetensors>=0.4"]
 peft = ["peft>=0.11"]
 onnx = ["onnxruntime>=1.18"]

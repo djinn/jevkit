@@ -88,13 +88,16 @@ def test_doctor_json_is_machine_readable_and_says_what_it_does_not_know(
     # memory is either measured or honestly unknown; never a made-up number
     assert isinstance(payload["ram_gb"], (float, int))
     assert "Pending workload analysis" in payload["estimated_memory"]
-    # The UltraBERT-150M pin is real (JEV-030); the weights are a separate download
-    # and this machine has no torch, so the pin exists and the backbone is not
-    # usable. Both facts have to survive into doctor's JSON.
-    assert payload["checkpoints"]["pinned"] == ["ultrabert-150m"]
+    # Two pins are real (JEV-030): UltraBERT-150M and Qwen3-Embedding-0.6B. Their
+    # weights are separate downloads and this machine has no torch, so the pins
+    # exist and neither backbone is usable. Every fact has to survive into doctor's
+    # JSON - including that a pin is not a quality claim.
+    assert payload["checkpoints"]["pinned"] == ["qwen3-embedding-0.6b", "ultrabert-150m"]
     assert payload["checkpoints"]["unpinned"] == []
     assert "JEV-030" in payload["checkpoints"]["blocker"]
-    assert payload["checkpoints"]["pins"][0]["parameter_count"] == 151_032_576
+    pins = {pin["backbone"]: pin for pin in payload["checkpoints"]["pins"]}
+    assert pins["ultrabert-150m"]["parameter_count"] == 151_032_576
+    assert pins["qwen3-embedding-0.6b"]["parameter_count"] == 595_776_512
 
 
 def test_doctor_mentions_the_project_model_once_one_exists(project, tmp_path, capsys):

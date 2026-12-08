@@ -88,7 +88,7 @@ def test_status_names_the_three_things_a_pin_does_not_prove(pinned, capsys) -> N
     assert "example/checkpoint@" in out
     assert "unverified: MPS" in out
     assert "unverified: CUDA and ROCm" in out
-    assert "unverified: zero-shot quality" in out
+    assert "unverified: a fine-tuned comparison" in out
     assert "does not record a benchmark result" in out
 
 
@@ -120,7 +120,7 @@ def test_the_report_never_claims_a_quality_number() -> None:
 
 # -- verify -------------------------------------------------------------------
 def test_verify_accepts_a_directory_that_matches_the_pin(pinned, capsys) -> None:
-    assert main(["backbone", "verify", "--checkpoint-dir", pinned]) == 0
+    assert main(["backbone", "verify", "--backbone", "ultrabert-150m", "--checkpoint-dir", pinned]) == 0
     out = capsys.readouterr().out
     assert "verdict: this directory is the pinned artefact" in out
     assert out.count(" ok ") == 3
@@ -129,7 +129,7 @@ def test_verify_accepts_a_directory_that_matches_the_pin(pinned, capsys) -> None
 def test_verify_exits_non_zero_when_one_file_is_wrong(pinned, capsys) -> None:
     with open(os.path.join(pinned, "tokenizer.json"), "wb") as handle:
         handle.write(b'{"tampered": true}')
-    assert main(["backbone", "verify", "--checkpoint-dir", pinned]) == 1
+    assert main(["backbone", "verify", "--backbone", "ultrabert-150m", "--checkpoint-dir", pinned]) == 1
     out = capsys.readouterr().out
     assert "tokenizer.json" in out and "MISMATCH" in out
     assert "not the pinned artefact (1 of 3 files differ)" in out
@@ -138,7 +138,7 @@ def test_verify_exits_non_zero_when_one_file_is_wrong(pinned, capsys) -> None:
 
 def test_verify_exits_non_zero_when_a_file_is_missing(pinned, capsys) -> None:
     os.remove(os.path.join(pinned, "config.json"))
-    assert main(["backbone", "verify", "--checkpoint-dir", pinned]) == 1
+    assert main(["backbone", "verify", "--backbone", "ultrabert-150m", "--checkpoint-dir", pinned]) == 1
     out = capsys.readouterr().out
     assert "config.json" in out and "missing" in out
 
@@ -147,7 +147,7 @@ def test_verify_reports_every_problem_in_one_run(pinned) -> None:
     os.remove(os.path.join(pinned, "config.json"))
     with open(os.path.join(pinned, "model.safetensors"), "wb") as handle:
         handle.write(b"different")
-    report = run_verify(pinned)
+    report = run_verify(pinned, backbone="ultrabert-150m")
     assert report["ok"] is False
     assert report["missing"] == ["config.json"]
     assert report["mismatched"] == ["model.safetensors"]
@@ -155,7 +155,7 @@ def test_verify_reports_every_problem_in_one_run(pinned) -> None:
 
 
 def test_verify_json_carries_the_expected_and_actual_digests(pinned, capsys) -> None:
-    assert main(["backbone", "verify", "--checkpoint-dir", pinned, "--json"]) == 0
+    assert main(["backbone", "verify", "--backbone", "ultrabert-150m", "--checkpoint-dir", pinned, "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
     for artifact in payload["artifacts"]:
@@ -164,7 +164,7 @@ def test_verify_json_carries_the_expected_and_actual_digests(pinned, capsys) -> 
 
 
 def test_verify_names_the_pin_it_compared_against(pinned) -> None:
-    report = run_verify(pinned)
+    report = run_verify(pinned, backbone="ultrabert-150m")
     text = render_verification(report)
     assert "example/checkpoint@aaaaaaaaaaaa" in text
     assert pinned in text
@@ -177,12 +177,12 @@ def test_verify_refuses_an_unpinned_backbone(tmp_path) -> None:
 
 def test_verify_refuses_a_file_instead_of_a_directory(pinned) -> None:
     with pytest.raises(BackboneCommandError, match="not a directory"):
-        run_verify(os.path.join(pinned, "model.safetensors"))
+        run_verify(os.path.join(pinned, "model.safetensors"), backbone="ultrabert-150m")
 
 
 def test_a_missing_directory_is_a_command_error_not_a_traceback(pinned, capsys) -> None:
     missing = os.path.join(pinned, "not-downloaded-yet")
-    assert main(["backbone", "verify", "--checkpoint-dir", missing]) == 1
+    assert main(["backbone", "verify", "--backbone", "ultrabert-150m", "--checkpoint-dir", missing]) == 1
     assert "not a directory" in capsys.readouterr().err
 
 

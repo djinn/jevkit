@@ -12,6 +12,7 @@ from jevkit.backbone import (
     REFERENCE_BACKBONE,
     ReferenceEncoder,
     ReferenceEncoderConfig,
+    QWEN3_BACKBONE,
     SparseVector,
     ULTRA_BACKBONE,
     backbone_inventory,
@@ -20,6 +21,7 @@ from jevkit.backbone import (
 )
 from jevkit.backbone.verification import (
     PINNED_CHECKPOINTS,
+    QWEN3_EMBEDDING_06B,
     ULTRA_BERT_150M,
     ArtifactPin,
     CheckpointPin,
@@ -282,7 +284,7 @@ def test_register_pin_rejects_placeholders() -> None:
 def test_status_reports_the_open_blocker_when_nothing_is_pinned() -> None:
     status = verification_status()
     assert status["pinned"] == []
-    assert status["unpinned"] == [ULTRA_BACKBONE]
+    assert status["unpinned"] == [ULTRA_BACKBONE, QWEN3_BACKBONE]
     assert "JEV-002" in str(status["blocker"])
 
 
@@ -290,12 +292,64 @@ def test_status_reports_the_pin_and_what_it_does_not_prove() -> None:
     register_pin(ULTRA_BERT_150M)
     status = verification_status()
     assert status["pinned"] == [ULTRA_BACKBONE]
-    assert status["unpinned"] == []
+    assert status["unpinned"] == [QWEN3_BACKBONE]
     assert "JEV-030" in str(status["blocker"])
     # A pin says what the bytes are; it does not say how good the model is.
-    assert "zero-shot" in str(status["blocker"])
+    assert "fine-tuned comparison" in str(status["blocker"])
     assert status["pins"][0]["repository"] == "dmis-lab/UltraBERT-150M"
     assert len(status["pins"][0]["artifacts"]) == 4
+
+
+def test_both_pins_are_real_and_distinct() -> None:
+    """Two pins, two artefacts: a copy-paste that reused a digest would fail here."""
+
+    pins = [ULTRA_BERT_150M, QWEN3_EMBEDDING_06B]
+    assert [pin.backbone for pin in pins] == [ULTRA_BACKBONE, QWEN3_BACKBONE]
+    assert len({pin.sha256 for pin in pins}) == 2
+    assert len({pin.revision for pin in pins}) == 2
+    assert all(pin.license == "apache-2.0" for pin in pins)
+    assert QWEN3_EMBEDDING_06B.parameter_count == 595_776_512
+    assert QWEN3_EMBEDDING_06B.context_tokens == 32_768
+
+
+def test_the_qwen3_pin_lists_every_file_the_loader_reads() -> None:
+    names = {artifact.name for artifact in QWEN3_EMBEDDING_06B.artifacts}
+    assert names == {"model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json"}
+    weights = QWEN3_EMBEDDING_06B.weights
+    assert weights is not None and weights.bytes == 1_191_586_416
+
+
+def test_the_qwen3_loader_refuses_a_directory_that_is_not_the_pin(tmp_path) -> None:
+    """A stand-in directory under the qwen3 name reaches the same gate as UltraBERT."""
+
+    (tmp_path / "model.safetensors").write_bytes(b"weights")
+    (tmp_path / "config.json").write_bytes(b"{}")
+    register_pin(
+        CheckpointPin(
+            backbone=QWEN3_BACKBONE,
+            revision="rev-qwen3",
+            sha256=hashlib.sha256(b"weights").hexdigest(),
+            license="apache-2.0",
+            parameter_count=595_776_512,
+            context_tokens=32_768,
+            verified_by="release-engineering",
+            verification_date="2026-12-08",
+            artifacts=(
+                ArtifactPin("model.safetensors", hashlib.sha256(b"weights").hexdigest(), 7),
+                ArtifactPin("config.json", hashlib.sha256(b"{}").hexdigest(), 2),
+            ),
+        )
+    )
+    with pytest.raises(BackboneNotAvailable):
+        load_backbone(QWEN3_BACKBONE, checkpoint_path=str(tmp_path / "model.safetensors"))
+    (tmp_path / "config.json").write_bytes(b'{"tampered": true}')
+    with pytest.raises(CheckpointVerificationError, match="config.json"):
+        load_backbone(QWEN3_BACKBONE, checkpoint_path=str(tmp_path))
+
+
+def test_a_qwen3_backbone_without_a_checkpoint_does_not_fall_back() -> None:
+    with pytest.raises(CheckpointNotAvailable, match="qwen3-embedding-0.6b"):
+        load_backbone(QWEN3_BACKBONE)
 
 
 def test_a_pinned_backbone_is_not_reported_available_without_the_runtime() -> None:
@@ -311,6 +365,9 @@ def test_inventory_marks_certification_state() -> None:
     assert inventory[REFERENCE_BACKBONE]["available"] is True
     assert inventory[REFERENCE_BACKBONE]["certified"] is False
     assert inventory[ULTRA_BACKBONE]["available"] is False
+    assert inventory[QWEN3_BACKBONE]["available"] is False
+    # Nothing here is certified: a pin is not a quality claim.
+    assert {entry["certified"] for entry in inventory.values()} == {False}
 
 
 def test_unknown_backbone_lists_supported_names() -> None:

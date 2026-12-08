@@ -122,7 +122,7 @@ def collect_diagnostics(
 
     checkpoint_status = dict(verification_status())
     if not checkpoint_status.get("pinned"):
-        notes.append(f"ultrabert-150m checkpoint pin: {checkpoint_status.get('detail')}")
+        notes.append(f"checkpoint pin: {checkpoint_status.get('detail')}")
 
     return Diagnostics(
         platform=platform.system(),

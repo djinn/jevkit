@@ -293,10 +293,16 @@ def _warnings(
     notes: Sequence[str],
 ) -> list[str]:
     warnings: list[str] = []
-    if config.model.backbone != "ultrabert-150m":
+    if config.model.backbone == "reference-hashing":
         warnings.append(
             "this run used the reference hashing encoder, not UltraBERT: the numbers describe "
             "this pipeline on this data, not a certified UltraBERT measurement"
+        )
+    elif config.model.backbone != "ultrabert-150m":
+        warnings.append(
+            f"this run used {config.model.backbone}: a verified encoder, but no fine-tuned "
+            "quality measurement exists for it on a frozen suite, so the numbers describe this "
+            "pipeline on this data and nothing more"
         )
     if not improved:
         warnings.append(

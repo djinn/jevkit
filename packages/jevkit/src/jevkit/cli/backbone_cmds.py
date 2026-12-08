@@ -58,7 +58,8 @@ def status_report() -> dict[str, Any]:
         "unverified": [
             "MPS inference and training (JEV-030 030.7)",
             "CUDA and ROCm inference and training (JEV-030 030.8)",
-            "zero-shot quality against a frozen evaluation suite (JEV-038)",
+            "a fine-tuned comparison on a frozen evaluation suite (JEV-038): Qwen3 has a "
+            "zero-shot number, UltraBERT none",
         ],
         "notes": (
             "A pin records an artefact and its digests. It does not record a benchmark "
@@ -93,7 +94,7 @@ def render_status(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run_verify(directory: str, *, backbone: str = "ultrabert-150m") -> dict[str, Any]:
+def run_verify(directory: str, *, backbone: str = "qwen3-embedding-0.6b") -> dict[str, Any]:
     """Verify ``directory`` against the pin and return the report."""
 
     try:

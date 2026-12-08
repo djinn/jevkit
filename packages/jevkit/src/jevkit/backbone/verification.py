@@ -126,7 +126,52 @@ ULTRA_BERT_150M = CheckpointPin(
     ),
 )
 
-PINNED_CHECKPOINTS: dict[str, CheckpointPin] = {"ultrabert-150m": ULTRA_BERT_150M}
+QWEN3_EMBEDDING_06B = CheckpointPin(
+    backbone="qwen3-embedding-0.6b",
+    repository="Qwen/Qwen3-Embedding-0.6B",
+    revision="97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    sha256="0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd",
+    license="apache-2.0",
+    parameter_count=595_776_512,
+    context_tokens=32_768,
+    verified_by="jevkit Qwen3-Embedding verification run (CPU, torch 2.15.0+cpu, transformers 5.25.1)",
+    verification_date="2026-12-08",
+    notes=(
+        "595M-parameter decoder used as an encoder: 28 layers, hidden 1024, 16 heads with 8 "
+        "KV heads, head_dim 128, intermediate 3072, tied embeddings, vocab 151669, native 32K "
+        "context, Apache-2.0. Pooling is last-token with left padding, then L2 normalisation; "
+        "weights ship as bfloat16 and are materialised as float32 for CPU. Loads through "
+        "transformers 5.25.1 without remote code. The 1.19 GB of weights are a separate "
+        "download and are not in this repository. MPS and CUDA were not exercised."
+    ),
+    artifacts=(
+        ArtifactPin(
+            name="model.safetensors",
+            sha256="0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd",
+            bytes=1_191_586_416,
+        ),
+        ArtifactPin(
+            name="config.json",
+            sha256="b5bf1f51fc45be473a54718cef92448d90a1be001bf9b9a44b8c7f10a19feaa9",
+            bytes=727,
+        ),
+        ArtifactPin(
+            name="tokenizer.json",
+            sha256="def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a",
+            bytes=11_423_705,
+        ),
+        ArtifactPin(
+            name="tokenizer_config.json",
+            sha256="253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+            bytes=9_706,
+        ),
+    ),
+)
+
+PINNED_CHECKPOINTS: dict[str, CheckpointPin] = {
+    "ultrabert-150m": ULTRA_BERT_150M,
+    "qwen3-embedding-0.6b": QWEN3_EMBEDDING_06B,
+}
 """Verified pins, and the evidence for each is in docs/backbones/."""
 
 
@@ -345,17 +390,22 @@ def verify_checkpoint_directory(
 def verification_status() -> dict[str, object]:
     """Machine-readable status for `jevkit doctor` and the release checklist."""
 
-    known = ("ultrabert-150m",)
+    known = ("ultrabert-150m", "qwen3-embedding-0.6b")
     pinned = list(pinned_backbones())
     if pinned:
         detail = (
-            "dmis-lab/UltraBERT-150M at 545ac9d9 is pinned and every file is hashed before "
-            "it is loaded. The weights are a separate 760 MB download and are not in this "
-            "repository, no zero-shot baseline has been measured against them, and MPS and "
-            "CUDA are unverified (JEV-030). The reference encoder remains the development "
-            "stand-in and must never be reported as an UltraBERT measurement."
+            "Two encoders are pinned: dmis-lab/UltraBERT-150M at 545ac9d9 and "
+            "Qwen/Qwen3-Embedding-0.6B at 97b0c614, every file hashed before it is loaded. "
+            "Their weights are separate downloads and are not in this repository. Quality is "
+            "measured for neither on a frozen suite - the Qwen3 zero-shot run is one local "
+            "number, not a certification - and MPS and CUDA are unverified (JEV-030). The "
+            "reference encoder remains the development stand-in and must never be reported as "
+            "an UltraBERT or Qwen3 measurement."
         )
-        blocker = "JEV-030 artefact distribution, zero-shot baseline and MPS/CUDA verification"
+        blocker = (
+            "JEV-030 artefact distribution, fine-tuned comparison over a frozen suite, and "
+            "MPS/CUDA verification"
+        )
     else:
         detail = (
             "No verified pin is registered. The reference encoder is used for development "
@@ -388,6 +438,7 @@ __all__ = [
     "CheckpointVerificationError",
     "PINNED_CHECKPOINTS",
     "PinnedArtifactStatus",
+    "QWEN3_EMBEDDING_06B",
     "ULTRA_BERT_150M",
     "pinned_backbones",
     "register_pin",

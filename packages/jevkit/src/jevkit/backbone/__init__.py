@@ -1,13 +1,17 @@
 """Backbone loading.
 
-Two backbones exist in version 1:
+Three backbones exist in version 1:
 
 * ``reference-hashing`` - the dependency-free encoder used for development, CI and
   the acceptance harness. Not UltraBERT; reports label it as a stand-in.
-* ``ultrabert-150m`` - the certified path, behind the ``ultrabert`` extra, gated
-  by :mod:`jevkit.backbone.verification`.
+* ``ultrabert-150m`` - a verified encoder, behind the ``ultrabert`` extra, gated by
+  :mod:`jevkit.backbone.verification`.
+* ``qwen3-embedding-0.6b`` - a verified contrastive sentence encoder, same gate.
+  It is the starting point for semantic decisions; nothing here claims it is better
+  than UltraBERT for them, because only a zero-shot comparison has been run.
 
-There is no third option by design: SPECS.md §2.1 rules out model optionality.
+Every neural option is gated the same way: no pin, no load. There is no fourth
+option by design - SPECS.md §2.1 rules out model optionality.
 """
 
 from __future__ import annotations
@@ -31,7 +35,8 @@ from .ultrabert import runtime_available
 
 REFERENCE_BACKBONE = "reference-hashing"
 ULTRA_BACKBONE = "ultrabert-150m"
-SUPPORTED_BACKBONES = (REFERENCE_BACKBONE, ULTRA_BACKBONE)
+QWEN3_BACKBONE = "qwen3-embedding-0.6b"
+SUPPORTED_BACKBONES = (REFERENCE_BACKBONE, ULTRA_BACKBONE, QWEN3_BACKBONE)
 
 
 def load_backbone(
@@ -52,21 +57,21 @@ def load_backbone(
         config = ReferenceEncoderConfig(dim=dim) if dim else ReferenceEncoderConfig()
         return ReferenceEncoder(config=config)
 
-    if spec == ULTRA_BACKBONE:
+    if spec in (ULTRA_BACKBONE, QWEN3_BACKBONE):
         if checkpoint_path is None:
             raise CheckpointNotAvailable(
-                "the ultrabert-150m backbone needs --checkpoint pointing at a verified "
-                "artefact; refusing to fall back to the reference encoder silently"
+                f"the {spec} backbone needs --checkpoint pointing at a verified artefact; "
+                "refusing to fall back to the reference encoder silently"
             )
         if os.path.isdir(checkpoint_path):
             # Every pinned file or none: a directory whose weights match but whose
             # tokenizer does not is not the artefact the pin describes.
-            report = verify_checkpoint_directory(checkpoint_path, backbone=ULTRA_BACKBONE)
+            report = verify_checkpoint_directory(checkpoint_path, backbone=spec)
             if not report.ok:
                 raise CheckpointVerificationError(_directory_problem(report))
             weights = report.pin.weights
             verification = CheckpointVerification(
-                backbone=ULTRA_BACKBONE,
+                backbone=spec,
                 path=os.path.abspath(checkpoint_path),
                 sha256=weights.sha256 if weights else report.pin.sha256,
                 bytes=weights.bytes if weights else 0,
@@ -77,11 +82,15 @@ def load_backbone(
             # only the weights can see the digest match; loading needs the directory
             # and the encoder says so.
             verification = verify_checkpoint(
-                checkpoint_path, backbone=ULTRA_BACKBONE, expected_sha256=expected_sha256
+                checkpoint_path, backbone=spec, expected_sha256=expected_sha256
             )
-        from .ultrabert import UltraBertEncoder
+        if spec == ULTRA_BACKBONE:
+            from .ultrabert import UltraBertEncoder
 
-        return UltraBertEncoder(checkpoint_path=checkpoint_path, verification=verification)
+            return UltraBertEncoder(checkpoint_path=checkpoint_path, verification=verification)
+        from .qwen3_embedding import Qwen3EmbeddingEncoder
+
+        return Qwen3EmbeddingEncoder(checkpoint_path=checkpoint_path, verification=verification)
 
     raise BackboneNotAvailable(
         f"unsupported backbone {spec!r}; version 1 ships {', '.join(SUPPORTED_BACKBONES)}"
@@ -113,27 +122,29 @@ def backbone_inventory() -> Sequence[dict[str, Any]]:
         }
     ]
     status = verification_status()
-    pinned = ULTRA_BACKBONE in pinned_backbones()
+    pinned_names = pinned_backbones()
     # "available" means this interpreter could load it now. A pin without torch is
     # not availability, and doctor's job is to send the operator to the right fix.
-    if not pinned:
-        note = str(status["detail"])
-    elif not runtime_available():
-        note = (
-            "a checkpoint is pinned (JEV-030) but this interpreter has no torch or "
-            "transformers: install the 'ultrabert' extra, then point --checkpoint at a "
-            "directory that 'jevkit backbone verify' accepts"
+    for name in (ULTRA_BACKBONE, QWEN3_BACKBONE):
+        pinned = name in pinned_names
+        if not pinned:
+            note = str(status["detail"])
+        elif not runtime_available():
+            note = (
+                f"a checkpoint is pinned for {name} (JEV-030) but this interpreter has no "
+                "torch or transformers: install the 'ultrabert' extra, then point --checkpoint "
+                "at a directory that 'jevkit backbone verify' accepts"
+            )
+        else:
+            note = str(status["detail"])
+        inventory.append(
+            {
+                "name": name,
+                "available": pinned and runtime_available(),
+                "certified": False,
+                "note": note,
+            }
         )
-    else:
-        note = str(status["detail"])
-    inventory.append(
-        {
-            "name": ULTRA_BACKBONE,
-            "available": pinned and runtime_available(),
-            "certified": False,
-            "note": note,
-        }
-    )
     return inventory
 
 
@@ -142,6 +153,7 @@ __all__ = [
     "CheckpointNotAvailable",
     "CheckpointVerificationError",
     "Encoder",
+    "QWEN3_BACKBONE",
     "REFERENCE_BACKBONE",
     "ReferenceEncoder",
     "ReferenceEncoderConfig",

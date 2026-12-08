@@ -107,7 +107,11 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="directory holding the weights, config and tokenizer",
     )
-    b_verify.add_argument("--backbone", default="ultrabert-150m")
+    b_verify.add_argument(
+        "--backbone",
+        default="qwen3-embedding-0.6b",
+        help="pinned backbone name; 'jevkit backbone status' lists them",
+    )
     b_verify.add_argument("--json", action="store_true")
     b_verify.set_defaults(handler=_cmd_backbone_verify)
 
