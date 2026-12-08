@@ -413,3 +413,18 @@ def test_serve_refuses_to_bind_a_network_interface_without_a_key(project, tmp_pa
 def test_serve_without_a_model_says_what_to_run(project, capsys):
     assert main(["-C", project.root, "serve", "--check"]) == 1
     assert "jevkit train" in capsys.readouterr().err
+
+
+def test_serve_accepts_a_checkpoint_for_a_neural_bundle(project, tmp_path, capsys):
+    """The reference encoder ignores it; the flag has to parse and be passed on.
+
+    A bundle trained on a pinned backbone cannot serve without the weights, and the
+    weights are not in the bundle. `--checkpoint` is how the operator supplies
+    them; `model.checkpoint` in jevkit.yaml is the default.
+    """
+
+    _prepare(project, tmp_path)
+    assert main(["-C", project.root, "train", "--epochs", "1"]) == 0
+    capsys.readouterr()
+    assert main(["-C", project.root, "serve", "--check", "--checkpoint", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["model"]["model_version"].startswith("jevkit-1.0-")

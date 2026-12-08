@@ -196,3 +196,38 @@ def test_export_is_reproducible_for_the_same_inputs(tmp_path) -> None:
         model_version="jevkit-1.0-fixed",
     )
     assert first["artifacts"] == second["artifacts"]
+
+
+@pytest.mark.parametrize("backbone", ["ultrabert-150m", "qwen3-embedding-0.6b"])
+def test_a_neural_bundle_refuses_to_load_without_its_checkpoint(tmp_path, backbone) -> None:
+    from jevkit.backbone import BackboneNotAvailable
+    from jevkit.export import build_encoder
+
+    manifest = {"encoder": {"name": backbone, "dim": 768}}
+
+    with pytest.raises(BackboneNotAvailable, match="--checkpoint"):
+        build_encoder(str(tmp_path), manifest)
+
+
+@pytest.mark.parametrize("backbone", ["ultrabert-150m", "qwen3-embedding-0.6b"])
+def test_a_neural_bundle_hands_the_checkpoint_to_the_backbone_loader(
+    tmp_path, monkeypatch, backbone
+) -> None:
+    """The bundle records *which* checkpoint; the operator supplies the bytes."""
+
+    import jevkit.backbone as backbone_module
+    from jevkit.export import build_encoder
+
+    captured: dict[str, object] = {}
+
+    def fake_load(spec, **kwargs):
+        captured["spec"] = spec
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(backbone_module, "load_backbone", fake_load)
+    build_encoder(str(tmp_path), {"encoder": {"name": backbone, "dim": 768}}, checkpoint="/ckpt")
+
+    assert captured["spec"] == backbone
+    assert captured["checkpoint_path"] == "/ckpt"
+    assert captured["dim"] == 768

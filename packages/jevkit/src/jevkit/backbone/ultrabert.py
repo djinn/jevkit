@@ -80,6 +80,9 @@ class UltraBertEncoder:
     def encode(self, texts: Sequence[str]) -> list[SparseVector]:
         return [self._encode_one(text) for text in texts]
 
+    def encode_one(self, text: str) -> SparseVector:
+        return self._encode_one(text)
+
     def describe(self) -> dict[str, object]:
         return {
             "name": self.name,

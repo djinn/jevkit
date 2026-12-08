@@ -98,6 +98,9 @@ class Qwen3EmbeddingEncoder:
             raise BackboneNotAvailable("model is not loaded")
         return int(self._model.config.hidden_size)
 
+    def encode_one(self, text: str) -> SparseVector:
+        return self.encode([text])[0]
+
     def encode(self, texts: Sequence[str]) -> list[SparseVector]:
         """Embed every text, in batches, with last-token pooling.
 

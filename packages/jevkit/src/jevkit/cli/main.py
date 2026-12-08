@@ -205,6 +205,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = subparsers.add_parser("serve", help="serve the model over the local REST API")
     serve.add_argument("--model", default=None, help="model directory (default: ./model)")
+    serve.add_argument(
+        "--checkpoint",
+        default=None,
+        help="verified checkpoint directory for a bundle trained on a neural backbone "
+        "(default: model.checkpoint from jevkit.yaml)",
+    )
     serve.add_argument("--host", default=None, help="bind address (default: from jevkit.yaml)")
     serve.add_argument("--port", type=int, default=None, help="bind port (default: from jevkit.yaml)")
     serve.add_argument(
@@ -1086,7 +1092,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         sessions_path=args.sessions_path,
         systemone=args.systemone,
     )
-    api = DecisionApi.from_bundle(directory, config=api_config)
+    api = DecisionApi.from_bundle(
+        directory,
+        config=api_config,
+        checkpoint=args.checkpoint or (config.model.checkpoint if config else None),
+    )
 
     if args.check:
         print(

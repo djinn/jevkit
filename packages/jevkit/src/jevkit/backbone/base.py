@@ -80,6 +80,15 @@ class Encoder(Protocol):
         """Encode a batch of texts."""
         ...
 
+    def encode_one(self, text: str) -> SparseVector:
+        """Encode a single text.
+
+        Declared here because the inference path calls it: a backbone that only
+        implements ``encode`` trains fine and then fails on the first served
+        request, which is the wrong place to discover a missing method.
+        """
+        ...
+
     def describe(self) -> dict[str, object]:
         """Metadata for bundles, reports and benchmark comparability checks."""
         ...

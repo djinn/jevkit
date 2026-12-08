@@ -380,3 +380,37 @@ def test_encoder_protocol_is_satisfied(tmp_path) -> None:
     assert encoder.dim == 1024
     assert encoder.truncated is True
     assert os.path.exists(str(tmp_path))
+
+
+def test_the_protocol_requires_the_single_text_method_the_engine_calls() -> None:
+    """A backbone that only implements ``encode`` trains fine and then 500s.
+
+    That is exactly what happened when Qwen3 was wired in: training used the
+    batch method, and the first served request raised ``AttributeError`` on
+    ``encode_one``. The protocol now names it, so ``isinstance`` catches it.
+    """
+
+    from jevkit.backbone.base import Encoder
+
+    class _BatchOnly:
+        name = "batch-only"
+        version = "1"
+        dim = 16
+        truncated = True
+
+        def encode(self, texts):
+            return [SparseVector((0,), (1.0,)) for _ in texts]
+
+        def describe(self):
+            return {}
+
+    assert not isinstance(_BatchOnly(), Encoder)
+    assert isinstance(ReferenceEncoder(), Encoder)
+
+
+def test_every_neural_encoder_has_encode_one() -> None:
+    from jevkit.backbone.qwen3_embedding import Qwen3EmbeddingEncoder
+    from jevkit.backbone.ultrabert import UltraBertEncoder
+
+    for cls in (Qwen3EmbeddingEncoder, UltraBertEncoder):
+        assert callable(getattr(cls, "encode_one", None)), cls.__name__

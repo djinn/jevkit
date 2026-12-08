@@ -336,7 +336,9 @@ def quantize_bundle(directory: str, *, scheme: str = "int8-symmetric") -> dict[s
     }
 
 
-def build_encoder(directory: str, manifest: dict[str, Any]) -> Encoder:
+def build_encoder(
+    directory: str, manifest: dict[str, Any], *, checkpoint: str | None = None
+) -> Encoder:
     """Rebuild the encoder a bundle was trained with.
 
     A fitted IDF table is part of the model: reloading a head against an encoder
@@ -364,11 +366,18 @@ def build_encoder(directory: str, manifest: dict[str, Any]) -> Encoder:
         idf = {int(index): float(value) for index, value in payload.get("idf", [])}
         return ReferenceEncoder(config=config, idf=idf)
 
-    if name == "ultrabert-150m":
-        raise BackboneNotAvailable(
-            "this bundle was trained on ultrabert-150m; supply the verified checkpoint "
-            "with --checkpoint so the backbone can be loaded and verified (JEV-030)"
-        )
+    if name in ("ultrabert-150m", "qwen3-embedding-0.6b"):
+        # A neural backbone is a separate download that this repository does not
+        # ship, so the bundle records *which* checkpoint it was trained against
+        # and the operator supplies the bytes. Refusing here is deliberate: a
+        # bundle silently served by a different encoder would answer with scores
+        # the head was never trained for.
+        if checkpoint is None:
+            raise BackboneNotAvailable(
+                f"this bundle was trained on {name}; supply the verified checkpoint "
+                "with --checkpoint so the backbone can be loaded and verified (JEV-030)"
+            )
+        return load_backbone(name, checkpoint_path=checkpoint, dim=dim)
     return load_backbone(name if name != "unknown" else "reference-hashing", dim=dim)
 
 

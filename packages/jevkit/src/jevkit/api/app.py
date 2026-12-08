@@ -47,6 +47,7 @@ from ..compat.systemone import (
 from ..compiler.artifact import KnowledgeError, KnowledgeStore
 from ..context.session import SessionRegistry, WindowConfig
 from ..export.bundle import build_encoder, load_bundle
+from ..inference.cache import CandidateCache
 from ..inference.engine import DecisionEngine, EngineError
 from .config import ApiConfig, ApiConfigError
 from .metrics import MetricsRegistry
@@ -206,7 +207,12 @@ class DecisionApi:
     # -- construction ----------------------------------------------------
     @classmethod
     def from_bundle(
-        cls, directory: str, *, config: ApiConfig | None = None, verify: bool = True
+        cls,
+        directory: str,
+        *,
+        config: ApiConfig | None = None,
+        verify: bool = True,
+        checkpoint: str | None = None,
     ) -> "DecisionApi":
         """Load a bundle and the compiled knowledge that belongs with it.
 
@@ -216,7 +222,7 @@ class DecisionApi:
 
         resolved = config or ApiConfig()
         contents = load_bundle(directory, verify=verify)
-        encoder = build_encoder(directory, contents.manifest)
+        encoder = build_encoder(directory, contents.manifest, checkpoint=checkpoint)
         engine = DecisionEngine(
             head=contents.head,
             encoder=encoder,
@@ -224,6 +230,10 @@ class DecisionApi:
             model_version=contents.model_version,
             knowledge_version=contents.knowledge_version,
             knowledge=_knowledge_provider(resolved, encoder),
+            # The API is where the same closed label set is scored over and
+            # over, so this is where 77 candidate encodings per request turn
+            # into 77 encodings per deployment.
+            candidate_cache=CandidateCache(encoder),
         )
         return cls(
             engine=engine,

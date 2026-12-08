@@ -33,6 +33,7 @@ from ..calibration.calibrator import Calibration
 from ..decision_head.model import DecisionHead, sigmoid, softmax
 from ..export.bundle import BundleContents, build_encoder, load_bundle
 from ..training.dataset import encode_request
+from .cache import CandidateCache
 from .hooks import GovernanceProvider, KnowledgeProvider
 
 
@@ -141,6 +142,12 @@ class DecisionEngine:
     knowledge_version: int | None = None
     knowledge: KnowledgeProvider | None = None
     governance: GovernanceProvider | None = None
+    candidate_cache: CandidateCache | None = None
+    """Memo of candidate-decision encodings. ``from_bundle`` installs a bounded
+    one by default; pass ``CandidateCache`` with a capacity, or ``None`` to
+    encode every candidate on every request. A cache must be cleared if the
+    encoder's state changes (``fit_idf`` on the reference encoder), because it
+    is keyed by text alone."""
     stats: EngineStats = field(default_factory=EngineStats)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -157,11 +164,12 @@ class DecisionEngine:
         *,
         verify: bool = True,
         encoder: Encoder | None = None,
+        checkpoint: str | None = None,
         knowledge: KnowledgeProvider | None = None,
         governance: GovernanceProvider | None = None,
     ) -> DecisionEngine:
         contents: BundleContents = load_bundle(directory, verify=verify)
-        resolved = encoder or build_encoder(directory, contents.manifest)
+        resolved = encoder or build_encoder(directory, contents.manifest, checkpoint=checkpoint)
         return cls(
             head=contents.head,
             encoder=resolved,
@@ -170,6 +178,7 @@ class DecisionEngine:
             knowledge_version=contents.knowledge_version,
             knowledge=knowledge,
             governance=governance,
+            candidate_cache=CandidateCache(resolved),
         )
 
     load = from_bundle
@@ -235,6 +244,7 @@ class DecisionEngine:
             self.encoder,
             self.head.feature_space,
             descriptions=request.descriptions,
+            candidate_cache=self.candidate_cache,
         )
         scores = self.head.scores(candidates)
 

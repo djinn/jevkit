@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
 from jevkit_contracts.records import DecisionExample
 
@@ -18,6 +19,18 @@ from ..decision_head.features import CandidateFeatureSpace
 
 class EncodingError(ValueError):
     """Raised when an example cannot be turned into a candidate problem."""
+
+
+@runtime_checkable
+class CandidateVectorSource(Protocol):
+    """Where candidate vectors come from: the encoder, or a cache in front of it.
+
+    Structural rather than a concrete class so ``training`` does not need to
+    import ``inference`` (which imports ``training``) just to accept a cache.
+    """
+
+    def encode(self, texts: Sequence[str]) -> list[SparseVector]:
+        """Turn candidate texts into vectors."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +65,7 @@ def encode_examples(
     label_set: Sequence[str] | None = None,
     mode: str = "single_label",
     descriptions: Mapping[str, str] | None = None,
+    candidate_cache: CandidateVectorSource | None = None,
 ) -> list[EncodedExample]:
     label_set = tuple(label_set) if label_set is not None else closed_label_set(examples)
     if not label_set:
@@ -73,9 +87,12 @@ def encode_examples(
     # Descriptions, when the corpus supplies them, are what the head learns to
     # score - the same substitution inference makes, so the two cannot disagree.
     scored_texts = candidate_texts(ordered_candidates, descriptions)
-    cache = dict(
-        zip(ordered_candidates, encoder.encode(list(scored_texts)), strict=True)
-    )
+    # One encoding pass for the whole label set, not one per example: the
+    # candidates are the same for every example, so this is the cheap half of
+    # the work by construction. ``candidate_cache`` lets a caller that encodes
+    # several splits reuse the same vectors instead of encoding 77 texts again.
+    source = encoder if candidate_cache is None else candidate_cache
+    cache = dict(zip(ordered_candidates, source.encode(list(scored_texts)), strict=True))
 
     encoded: list[EncodedExample] = []
     for example, text_vector in zip(examples, text_vectors, strict=True):
@@ -131,13 +148,15 @@ def encode_request(
     feature_space: CandidateFeatureSpace,
     *,
     descriptions: Mapping[str, str] | None = None,
+    candidate_cache: CandidateVectorSource | None = None,
 ) -> tuple[tuple[str, ...], tuple[SparseVector, ...]]:
     """Encode an ad-hoc question and its candidate decisions (no labels needed)."""
 
     if not choices:
         raise EncodingError("at least one candidate is required")
     text_vector = encoder.encode_one(text)
-    choice_vectors = encoder.encode(list(candidate_texts(choices, descriptions)))
+    source = encoder if candidate_cache is None else candidate_cache
+    choice_vectors = source.encode(list(candidate_texts(choices, descriptions)))
     return (
         tuple(choices),
         tuple(feature_space.build(text_vector, vector) for vector in choice_vectors),
@@ -145,6 +164,7 @@ def encode_request(
 
 
 __all__ = [
+    "CandidateVectorSource",
     "EncodedExample",
     "EncodingError",
     "candidate_texts",
