@@ -184,6 +184,35 @@ worse than not starting.
 * Concurrency is a bounded semaphore. When it is full the answer is a typed `429`
   rather than an unbounded queue of waiting requests.
 
+## Candidate encoding cache
+
+Scoring a decision encodes the question **and every candidate**. With the reference
+hashing encoder that is cheap. With a neural backbone it is the whole cost: 77
+candidates at ~81 ms each is ~2.4 s per decision on CPU, against ~82 ms once the
+candidate vectors are in hand.
+
+The candidates are the stable half of that work - a deployment scores the same
+closed label set thousands of times - so both `jevkit serve` and the Python API memo
+candidate encodings in a `CandidateCache`:
+
+* **Bounded**, least-recently-used, 512 texts by default (~36 MB at 1,024
+  dimensions). An unbounded dictionary keyed by request-supplied text is a memory
+  leak with an attacker-friendly size knob.
+* **Cannot change a decision.** It is a memo of a deterministic function keyed by
+  the candidate text after description substitution, which is exactly the text the
+  head was trained to score.
+* **Per encoder instance.** A cache must not outlive its encoder, and must be
+  cleared if the encoder's state changes (fitting IDF on the reference encoder
+  changes every vector).
+* **Hit and miss counters** are available on the object (`cache.stats()`), not in
+  `/v1/metrics`: the metrics document is a contract with clients and this is a
+  deployment detail.
+
+Measured effect on the BANKING77 deployment with the pinned Qwen3 encoder: P50 250 ms
+and P95 323 ms per decision with the cache, against ~2.4 s without it (one question
+plus 77 candidates in a single forward). The remaining 250 ms is the question
+encoding, which cannot be cached because the question is what varies.
+
 ## Sessions
 
 A session accumulates typed facts with provenance, applies corrections by

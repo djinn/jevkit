@@ -56,10 +56,11 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Int8 weight quantisation | Implemented; reports size, error and decision agreement, never a speedup | `tests/unit/kit/test_quantization.py` |
 | ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M checkpoint (JEV-030) | Pinned and verified: dmis-lab/UltraBERT-150M at `545ac9d9`, Apache-2.0, 151,032,576 parameters, four files hashed, CPU forward and backward passes run | [`docs/backbones/ultrabert-150m.md`](backbones/ultrabert-150m.md) |
-| Qwen3-Embedding-0.6B pin (JEV-030) | Verified: `Qwen/Qwen3-Embedding-0.6B` at `97b0c614`, Apache-2.0, 595,776,512 parameters, four files hashed, 1024 dimensions, last-token pooling, loads through `transformers` with no remote code. Zero-shot BANKING77 0.6737 accuracy / 0.6679 Macro-F1, and a frozen-feature linear probe at 0.8912 / 0.8905 against 0.8315 / 0.8649 for the hashing encoder. Not a Jevkit head: that needs candidate caching in the training path | [`docs/backbones/qwen3-embedding-0.6b.md`](backbones/qwen3-embedding-0.6b.md) |
+| Qwen3-Embedding-0.6B pin (JEV-030) | Verified: `Qwen/Qwen3-Embedding-0.6B` at `97b0c614`, Apache-2.0, 595,776,512 parameters, four files hashed, 1024 dimensions, last-token pooling, loads through `transformers` with no remote code. Zero-shot BANKING77 0.6737 accuracy / 0.6679 Macro-F1, and a frozen-feature linear probe at 0.8912 / 0.8905 against 0.8315 / 0.8649 for the hashing encoder. A Jevkit head on its features, trained on 1,500 examples (the full split does not fit in 62 GB): 0.5506 / 0.6351 against 0.6597 / 0.7057 for the hashing head on the same data and sample, and 323 ms P95 against 14.9 ms | [`docs/backbones/qwen3-embedding-0.6b.md`](backbones/qwen3-embedding-0.6b.md) |
 | UltraBERT 150M backbone in use | Loads a verified directory and produces 768-dim representations; the weights are a separate 760 MB download, MPS and CUDA are unverified, and no quality number exists for it | `tests/unit/kit/test_backbone.py`, `jevkit backbone status` |
 | Backbones above 150M | Surveyed, and one measured: `UltraBERT-380M` loads (377,537,536 parameters, same tokenizer digests as the pin) at ~2× the RAM and 1,541 ms for a 77-candidate decision; nine further permissive checkpoints are listed with licence, context and pin-readiness. No quality number exists for any of them, so none is a substitute | [`docs/backbones/candidates.md`](backbones/candidates.md) |
 | Class-collapse and divergence diagnostics (JEV-037) | Implemented: silent class, critical recall and validation divergence fail `jevkit evaluate`; lop-sided predictions and a best-epoch-not-last run warn. Thresholds are arguments, not constants | `tests/unit/kit/test_diagnostics.py` |
+| Candidate encoding cache | Implemented in `jevkit serve` and the Python API: bounded LRU (512 texts, ~36 MB at 1024 dimensions) keyed by the candidate text after description substitution, per encoder instance, with hit/miss counters. Measured on Qwen3: 250 ms P50 / 323 ms P95 per decision, against ~2.4 s with the candidates re-encoded every request | `tests/unit/kit/test_candidate_cache.py` |
 | Candidate descriptions (JEV-031) | Implemented: `descriptions` on the request, scored in place of the label name, carried through from SystemOne criteria. Order- and rename-invariance tested; paraphrase and ambiguity rows need the semantic encoder and are unmeasured | `tests/unit/kit/test_candidate_descriptions.py` |
 | `jevkit backbone status` / `verify` | Implemented; the pin, its digests and what it does not prove, plus a hash check that exits 1 on a mismatch | `tests/unit/kit/test_backbone_cli.py` |
 
@@ -69,15 +70,20 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
   **reference hashing encoder**, not UltraBERT and not Qwen3. Reports say so in the
   text, in `--json`, and in `GET /v1/models`. The encoder measurements that do exist
   are zero-shot (no head), and say so.
-* A pin is not a promotion: UltraBERT-150M and Qwen3-Embedding-0.6B are both pinned,
-  both load, and neither has been compared against the other through a trained
-  decision head.
+* A pin is not a promotion: UltraBERT-150M and Qwen3-Embedding-0.6B are both pinned
+  and both load. The first head-level comparison exists only at 1,500 training
+  examples and it does **not** favour Qwen3 (0.6351 against 0.7057 Macro-F1); the
+  probe's advantage appears on the full 9,503-example split, which the encoded
+  feature matrix cannot fit in RAM yet.
 * Latency is measured on the machine that ran it. There is no certified laptop
   profile yet, so no latency figure here is a §37 acceptance result.
 * Scoring a decision means encoding the question *and every candidate*: at 77
-  candidates that is 694 ms per decision with the pinned 150M encoder and 1,541 ms
-  with the 380M, against a 200 ms P95 target. Candidate-vector caching, not a
-  smaller model, is what makes the latency target reachable.
+  candidates that is 694 ms per decision with the pinned 150M encoder, 1,541 ms with
+  the 380M and 2,481 ms with Qwen3, against a 200 ms P95 target. Candidate-vector
+  caching, not a smaller model, is what makes the target reachable, and it is now
+  in the serving engine (`CandidateCache`): Qwen3 decisions measure 250 ms P50 /
+  323 ms P95 with it. That still misses the 200 ms target, because the question
+  encoding is the part that cannot be cached.
 * Energy per decision is reported as `null`. Nothing measures it, and a plausible
   number in that field would be worse than an empty one.
 * The 60-minute quickstart promise is a budget, not a measurement: the harness
@@ -89,12 +95,12 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 Numbers on this page are produced, not remembered. On a clean checkout:
 
 ```console
-$ make unit          # 848 passed
+$ make unit          # 879 passed
 $ make integration   # 91 passed
 $ make security      # 20 passed
 $ make regression    # 8 passed
 $ make acceptance    # 8 passed (the §36 checklist harness reports 18 / 22)
-$ make lint          # 176 files clean
+$ make lint          # 181 files clean
 ```
 
 If those counts drift, the page is stale and the counts are what is wrong - not
@@ -103,13 +109,16 @@ the tests. `make doctor` runs the hardware diagnostics the quickstart shows.
 ## Known gaps
 
 1. The UltraBERT checkpoint is pinned (JEV-030) but its 760 MB of weights are a
-   separate download this repository does not ship, and no zero-shot runner exists
-   to score them. So the §35 reference workload (BANKING77-derived 500/200/500)
-   has not been run, and the leaderboards have no verified suite to rank: the
-   boards exist and every entry on them is a local run.
-2. No pretrained baseline, therefore no "beats baseline" claim against anything
-   but the majority-class floor. The BANKING77 run beats three statistical
-   baselines, not a transformer, and its Macro-F1 (0.8649) is below the §10 target.
+   separate download this repository does not ship. A zero-shot runner now exists
+   and scored UltraBERT-150M on BANKING77 (0.1137 Macro-F1, against 0.6679 for
+   Qwen3), so the gap is a *fine-tuned* baseline, not a measurement path. The §35
+   reference workload (BANKING77-derived 500/200/500) still has not been run and
+   the leaderboards have no verified suite to rank: every entry is a local run.
+2. No fine-tuned pretrained baseline on the full split, therefore no "beats a
+   transformer" claim. The BANKING77 run beats three statistical baselines, not a
+   fitted head on neural features, and its Macro-F1 (0.8649) is below the §10
+   target. The one head-level comparison that exists uses 1,500 training examples
+   and favours the hashing encoder (0.7057 against 0.6351).
 3. A fitted gate has only ever been fitted on synthetic, separable data, where the
    model is already right and every scale stays at zero. Whether compiled
    knowledge can move a score on a real workload is unmeasured, which is the

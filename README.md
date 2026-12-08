@@ -158,3 +158,11 @@ at a pinned revision: 3,080 test examples, accuracy 0.8315 and Macro-F1 0.8649
 from the reference hashing encoder, against a §10 target of 0.95. The numbers, the
 data-licence notice and the list of what they do not establish are in
 [docs/benchmarks/banking77.md](docs/benchmarks/banking77.md).
+
+Swapping the encoder for a pinned semantic one (Qwen3-Embedding-0.6B, Apache-2.0)
+was measured at a reduced training budget that fits in memory: 1,500 examples,
+0.7057 Macro-F1 for the hashing head against 0.6351 for the head on Qwen3 features
+on the same 770-example sample. It is not an improvement yet, and 77-candidate
+decisions through that encoder cost 323 ms P95 on CPU even with the new candidate
+cache, against the 200 ms target. Both numbers are on the page rather than in a
+promise.

@@ -90,6 +90,38 @@ corpus during pretraining; both caveats are in
 [`qwen3-embedding-0.6b.md`](../backbones/qwen3-embedding-0.6b.md). Details:
 [`docs/backbones/qwen3-embedding-0.6b.md`](../backbones/qwen3-embedding-0.6b.md).
 
+### The backbone swap, at a training budget that fits
+
+Swapping the encoder is the obvious next experiment, and it was run - at 1,500
+training examples instead of 9,503, because the encoded feature matrix for the full
+split does not fit in 62 GB of RAM (measured: ~19 MB per example, 77 candidates,
+1,024 dimensions; see
+[`qwen3-embedding-0.6b.md`](../backbones/qwen3-embedding-0.6b.md)).
+
+Both rows use the same project recipe (20 epochs, early stopping, seed 42), the same
+1,500 examples drawn from the 9,503 split, and the same **770-example label-stratified
+sample** of the official test split (`test.jsonl[::4]`; the file is grouped by label,
+so the first 500 rows contain only 13 of the 77 classes and are not a sample).
+
+| Head, 1,500 training examples | Accuracy | Macro-F1 | Coverage | P50 / P95 |
+| ----------------------------- | -------- | -------- | -------- | --------- |
+| reference hashing encoder | **0.6597** | **0.7057** | 80.4% | 12.2 / 14.9 ms |
+| Qwen3-Embedding-0.6B features | 0.5506 | 0.6351 | 61.3% | 250 / 323 ms |
+
+**This is not an improvement, and it is not the headline number.** Three things are
+true at once:
+
+* At 32 times less training data the hashing head is far below its 0.8649, so both
+  rows are a reduced-budget measurement, not a quality claim about either encoder.
+* The Qwen3 head ranks better than it scores: on the requests it answered it was
+  more accurate (selective accuracy 0.898 at 61% coverage, against 0.821 at 80%) and
+  better calibrated (ECE 0.102 against 0.179). It abstains more because the
+  abstention threshold was fitted on 500 validation examples and does not transfer,
+  and accuracy here counts abstentions as wrong.
+* Latency is 20 times the hashing head even with the new candidate cache, because
+  every decision still encodes the question through a 0.6B-parameter transformer.
+  Against the §10 200 ms CPU target, the Qwen3 row is **NOT MET** (P95 323 ms).
+
 ### Against the §10 targets
 
 | Target | Required | Measured | Verdict |
@@ -100,7 +132,10 @@ corpus during pretraining; both caveats are in
 | GPU P95 latency | ≤ 50 ms | — | not measured |
 
 The latency row is honest but flattering: it is loopback HTTP to a local process,
-and the encoder hashes word n-grams instead of running a transformer.
+and the encoder hashes word n-grams instead of running a transformer. The same
+pipeline with a 0.6B-parameter encoder and 1,500 training examples measures 323 ms
+P95 on the 770-example sample above, which is what the target looks like when a
+transformer is actually in the loop.
 
 ## How the model was trained
 

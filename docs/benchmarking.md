@@ -63,6 +63,16 @@ documented format instead.
 Local data goes through `--data` (or `--train-data` for trainable adapters), and
 the split hashes land in the report.
 
+### A prefix is not a sample
+
+`--max-examples` takes the first N rows in file order. On BANKING77's test split
+that is a trap: the file is grouped by intent, so the first 500 rows contain 13 of
+the 77 classes and the Macro-F1 of a run limited that way is meaningless (0.275 was
+measured on one, against 0.70 on a stratified sample). Either score the whole file,
+or cut a sample that spans the labels - `test.jsonl[::4]` for a grouped file - and
+say in the report which sample it was. A report that does not say is not wrong so
+much as unreadable.
+
 ## Uncertainty
 
 A single accuracy number is a point estimate. The runner:
