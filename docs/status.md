@@ -135,3 +135,10 @@ the tests. `make doctor` runs the hardware diagnostics the quickstart shows.
 6. `make lint` prefers `ruff` and falls back to `scripts/check_style.py` (parse,
    unused imports, bare except, stray print) when it is not installed. The fallback
    is not a formatter and does not replace ruff on a machine that can install it.
+7. Training a head on a dense encoder does not scale in memory. Each encoded
+   example is 77 candidate vectors of 2,336 non-zero features held as tuples of
+   Python objects: 19 MB per example, measured, which puts the 9,503-example split
+   at 85-180 GB. That - not the encoder pass, which is ~27 minutes once - is why
+   the head-level backbone comparison on this page uses 1,500 examples. A compact
+   encoded representation is the prerequisite for any full-split head number on a
+   neural backbone, and it does not exist yet.
