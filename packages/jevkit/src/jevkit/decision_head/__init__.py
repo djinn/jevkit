@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .features import CandidateFeatureSpace, FeatureSpaceConfig
+from .features import CandidateFeatureSpace, FeatureSpaceConfig, PackedVector
 from .model import (
     HEAD_SCHEMA_VERSION,
     DecisionHead,
@@ -17,6 +17,7 @@ __all__ = [
     "CandidateFeatureSpace",
     "DecisionHead",
     "FeatureSpaceConfig",
+    "PackedVector",
     "HEAD_SCHEMA_VERSION",
     "HeadError",
     "MAX_TEMPERATURE",

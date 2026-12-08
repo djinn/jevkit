@@ -66,6 +66,7 @@ def encode_examples(
     mode: str = "single_label",
     descriptions: Mapping[str, str] | None = None,
     candidate_cache: CandidateVectorSource | None = None,
+    packed: bool = True,
 ) -> list[EncodedExample]:
     label_set = tuple(label_set) if label_set is not None else closed_label_set(examples)
     if not label_set:
@@ -105,8 +106,12 @@ def encode_examples(
         missing = [label for label in example.labels if label not in cache]
         if missing:
             raise EncodingError(f"example {example.id!r} has labels outside the label set: {missing}")
+        # Packed by default: this is the training representation, where all
+        # candidates of all examples are resident at once. ``packed=False`` keeps
+        # the tuple form for callers that want to inspect it or keep the API shape.
         candidates = tuple(
-            feature_space.build(text_vector, cache[choice]) for choice in choices
+            feature_space.build(text_vector, cache[choice], packed=packed)
+            for choice in choices
         )
         encoded.append(
             EncodedExample(
