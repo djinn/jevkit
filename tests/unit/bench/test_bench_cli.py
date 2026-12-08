@@ -197,3 +197,48 @@ def test_unknown_format_is_named(dataset, tmp_path, capsys):
 def test_no_command_prints_help(capsys):
     assert main([]) == 2
     assert "COMMAND" in capsys.readouterr().out
+
+
+def test_two_deployments_of_the_same_adapter_get_distinct_labels() -> None:
+    """Comparing model A with model B over HTTP is the ordinary case.
+
+    The label used to be the adapter name, so two `local-jev` specs collapsed into
+    one entry and the run failed with "a comparison needs at least two models".
+    """
+
+    from jevkit_bench.cli import _model_specs
+
+    resolved = _model_specs(
+        ["local-jev=http://127.0.0.1:8103", "local-jev=http://127.0.0.1:8104"], None
+    )
+
+    assert [label for label, _, _ in resolved] == [
+        "local-jev",
+        "local-jev@127.0.0.1:8104",
+    ]
+    assert [endpoint for _, _, endpoint in resolved] == [
+        "http://127.0.0.1:8103",
+        "http://127.0.0.1:8104",
+    ]
+
+
+def test_distinct_adapters_keep_their_own_names() -> None:
+    from jevkit_bench.cli import _model_specs
+
+    assert [label for label, _, _ in _model_specs(["majority", "keyword"], None)] == [
+        "majority",
+        "keyword",
+    ]
+
+
+def test_a_repeated_endpoint_and_name_still_produces_unique_labels() -> None:
+    from jevkit_bench.cli import _model_specs
+
+    labels = [
+        label
+        for label, _, _ in _model_specs(
+            ["local-jev=http://a:1", "local-jev=http://a:1", "local-jev"], None
+        )
+    ]
+
+    assert len(set(labels)) == 3

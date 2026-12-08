@@ -183,16 +183,53 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _model_specs(
+    specs: Sequence[str], default_endpoint: str | None
+) -> list[tuple[str, str, str | None]]:
+    """Resolve ``NAME[=ENDPOINT]`` specs into a unique label, adapter and endpoint.
+
+    The label used to be the adapter name, so comparing two deployments of the same
+    adapter - the ordinary case, model A against model B over HTTP - kept only the
+    last one and then failed with "a comparison needs at least two models". A label
+    that repeats is now disambiguated by the endpoint's host and port, which is what
+    a reader needs anyway: ``local-jev`` twice names nothing.
+    """
+
+    resolved: list[tuple[str, str, str | None]] = []
+    used: set[str] = set()
+    for spec in specs:
+        name, _, endpoint = spec.partition("=")
+        endpoint = endpoint or default_endpoint
+        label = name
+        if label in used:
+            host = _endpoint_label(endpoint)
+            label = f"{name}@{host}" if host else f"{name}#{len(resolved) + 1}"
+            suffix = 2
+            base = label
+            while label in used:
+                label = f"{base}-{suffix}"
+                suffix += 1
+        used.add(label)
+        resolved.append((label, name, endpoint))
+    return resolved
+
+
+def _endpoint_label(endpoint: str | None) -> str:
+    if not endpoint:
+        return ""
+    without_scheme = endpoint.split("//", 1)[-1]
+    return without_scheme.strip("/")
+
+
 def _cmd_compare(args: argparse.Namespace) -> int:
     if len(args.model) < 2:
         raise BenchError("compare needs at least two --model arguments")
     examples, train_examples, dataset_id = _load_data(args)
     models: dict[str, Any] = {}
-    for spec in args.model:
-        name, _, endpoint = spec.partition("=")
-        models[name] = build_adapter(
+    for label, name, endpoint in _model_specs(args.model, args.endpoint):
+        models[label] = build_adapter(
             name,
-            endpoint=endpoint or args.endpoint,
+            endpoint=endpoint,
             api_key=args.api_key,
             batch_size=args.batch_size,
             remote_model=args.remote_model,
