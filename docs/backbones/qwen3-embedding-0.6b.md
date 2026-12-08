@@ -1,0 +1,195 @@
+# Qwen3-Embedding-0.6B: the semantic starting point
+
+This is the encoder Jevkit starts from when the reference hashing encoder is not
+good enough. It is a **verified pin**, not a promotion: the bytes are pinned and
+hash-checked, a zero-shot number exists, and no fine-tuned comparison has been run.
+
+Read the last table before quoting anything from this page.
+
+## Why this one
+
+`docs/backbones/candidates.md` lists fourteen permissive encoders. This one was
+picked first for four reasons and one caveat:
+
+| Reason | Evidence |
+| ------ | -------- |
+| It is trained for sentence similarity, not just masked language modelling | zero-shot BANKING77 Macro-F1 0.6679 against 0.1137 for the pinned UltraBERT-150M, same procedure, same data |
+| Apache-2.0 | hub metadata and the model card agree |
+| 1024 dimensions, 32K context | `config.json`: `hidden_size 1024`, `max_position_embeddings 32768` |
+| It loads through `transformers` with no repository code | `model_type: qwen3` is native in 5.25.1 |
+| **Caveat**: it is a decoder | `Qwen3ForCausalLM`; pooling is the last token, and it needs left padding |
+
+## The artefact
+
+| Field | Value |
+| ----- | ----- |
+| Repository | `Qwen/Qwen3-Embedding-0.6B` |
+| Revision | `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` |
+| Licence | Apache-2.0 |
+| Parameters (measured) | 595,776,512 |
+| Layers / hidden / heads | 28 / 1024 / 16 (8 KV heads, head_dim 128) |
+| Intermediate size | 3072 |
+| Vocabulary | 151,669, embeddings tied |
+| Context | 32,768 tokens, RoPE theta 1e6 |
+| Weights dtype | bfloat16 on the hub, materialised as float32 on CPU |
+| Size on disk | 1,191,586,416 B (1.11 GiB) |
+| Pooling | last token with left padding, then L2 normalisation |
+
+### Per-file digests
+
+| File | Bytes | sha256 |
+| ---- | ----- | ------ |
+| `model.safetensors` | 1,191,586,416 | `0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd` |
+| `config.json` | 727 | `b5bf1f51fc45be473a54718cef92448d90a1be001bf9b9a44b8c7f10a19feaa9` |
+| `tokenizer.json` | 11,423,705 | `def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a` |
+| `tokenizer_config.json` | 9,706 | `253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0` |
+
+```console
+$ jevkit backbone verify --checkpoint-dir ~/.cache/jevkit/qwen3-embedding-0.6b
+qwen3-embedding-0.6b: Qwen/Qwen3-Embedding-0.6B@97b0c614be4d
+  model.safetensors      ok             0437e45c9456 1,191,586,416 bytes
+  config.json            ok             b5bf1f51fc45 727 bytes
+  tokenizer.json         ok             def76fb08697 11,423,705 bytes
+  tokenizer_config.json  ok             253153d0738c 9,706 bytes
+verdict: this directory is the pinned artefact
+```
+
+`jevkit backbone verify` defaults to this backbone now, because it is the one this
+project is moving to; pass `--backbone ultrabert-150m` to check the other pin.
+
+## Measured, on this machine
+
+12 CPUs, `torch` 2.15.0+cpu, `transformers` 5.25.1, float32, one run each.
+
+| Measurement | Value |
+| ----------- | ----- |
+| Load (page cache warm, through `transformers`) | 1.27 s |
+| Load through `load_backbone`, including hashing 1.2 GB | 3.16 s |
+| Encode one short text | 116.6 ms median |
+| Encode one question (batched alone) | 152 ms |
+| Question + 77 candidates, one forward | 2,481 ms |
+| **Question + 77 candidates, cached candidate vectors** | **82.5 ms median, 196.1 ms p95 per query** |
+| Peak RSS (77-row batch) | 5,622 MB |
+| Gradient flow | 310 / 310 tensors |
+| Cosine, paraphrase pair | 0.8223 |
+| Cosine, unrelated pair | 0.4291 |
+| Same text alone vs batched | cosine 1.000000 (padding does not move the vector) |
+
+The cached-candidate row is the one that matters: the candidate set is encoded once
+per suite, so a 77-way decision costs one query encode. Without that cache the same
+decision costs 2.5 s and the §10 latency target is unreachable — which is true of the
+150M encoder too, and is a property of scoring candidates one by one, not of this
+model.
+
+## Zero-shot on BANKING77
+
+No head, no training, no calibration: encode the candidate names once, encode each
+customer message, take the nearest candidate by cosine. 3,080 untouched test
+examples, 77 candidates (`docs/benchmarks/banking77.md`).
+
+```console
+$ python3 scripts/zero_shot_backbone.py --backbone qwen3-embedding-0.6b \
+    --checkpoint ~/.cache/jevkit/qwen3-embedding-0.6b \
+    --data data/suites/banking77/test.jsonl --label-style raw
+```
+
+| Encoder, zero-shot | Accuracy | Macro-F1 |
+| ------------------ | -------- | -------- |
+| Qwen3-Embedding-0.6B, label names as written (`card_arrival`) | **0.6737** | **0.6679** |
+| Qwen3-Embedding-0.6B, labels as words (`card arrival`) | 0.6403 | 0.6228 |
+| UltraBERT-150M, masked-mean pooling, same procedure | 0.1211 | 0.1137 |
+
+The label-style row is not a curiosity: the model does better on `card_arrival`
+than on `card arrival`, which is the opposite of what a tokeniser intuition
+suggests, so both were measured instead of one being assumed. The UltraBERT row is
+the control: a masked-LM representation without contrastive training ranks
+candidates barely above chance, which is exactly why the choice of encoder matters
+more than its parameter count here.
+
+For scale, on the same split and the same 77 candidates:
+
+| Setting | Accuracy | Macro-F1 |
+| ------- | -------- | -------- |
+| Qwen3-Embedding-0.6B, zero-shot | 0.6737 | 0.6679 |
+| TF-IDF centroid, fitted on 9,503 examples | 0.7786 | 0.7777 |
+| Jevkit head on the hashing encoder, fitted on 9,503 examples | 0.8315 | 0.8649 |
+| Linear probe on frozen Qwen3 features, fitted on 9,503 examples | 0.8912 | 0.8905 |
+
+So the starting point is a strong zero-shot encoder that a fitted TF-IDF centroid
+still beats, and that a trained Jevkit head beats by 20 points. Once something is
+fitted on top, the ranking flips — see the probe section below, and read its two
+caveats before quoting it.
+
+## Frozen-feature probe: does the representation carry more signal?
+
+The question the zero-shot table cannot answer is whether these features beat the
+hashing encoder's once something is fitted on both. The cheapest test is a linear
+probe: the encoder stays frozen, a multinomial logistic regression is trained on the
+9,503 examples, epochs are chosen on the same 500-example validation split, and the
+result is scored on the same 3,080 test examples.
+
+**This is not Jevkit's head.** It is a single linear layer on the query vector, with
+no question-conditioned candidate scoring, no calibration and no abstention. It
+answers "do these features separate the classes better", not "is this deployment
+better".
+
+| Model | Accuracy | Macro-F1 |
+| ----- | -------- | -------- |
+| Linear probe on frozen Qwen3-Embedding-0.6B features | **0.8912** | **0.8905** |
+| Jevkit head on the reference hashing encoder, same split | 0.8315 | 0.8649 |
+| Qwen3-Embedding-0.6B, zero-shot | 0.6737 | 0.6679 |
+
+Sixty epochs of Adam, L2 1e-4, learning rate 0.01, batch = full train. Validation
+Macro-F1 was 0.8559 at epoch 60 and still rising, so **0.8905 is a lower bound**: the
+probe was stopped by a budget, not by convergence. The test number being above the
+validation number is not a trick — the two splits are different samples of the same
+distribution.
+
+Two caveats that matter more than the digits:
+
+* **Pretraining contamination is possible and unmeasurable here.** BANKING77 is built
+  from real customer messages, and a model trained on web text may have seen them.
+  The zero-shot row is the check: 0.6679 with no training at all is high enough to be
+  worth distrusting, and the honest response is to report both numbers, not to pick
+  the flattering one.
+* **A probe is not a head.** Jevkit scores each candidate question-conditionally;
+  a linear map from query to label does not. The comparison says which encoder
+  deserves the training budget, nothing more.
+
+### What this finding costs in engineering
+
+The probe could cache 77 candidate vectors for the whole corpus. Jevkit's training
+path cannot yet: it encodes a request's candidates for every example, which on this
+encoder would be 9,503 × 77 × 81 ms ≈ 16 hours per epoch. Encoding throughput here
+was 12.3 texts/s. **Training a decision head on a neural backbone needs a
+candidate-vector cache in `jevkit.training.dataset`**, and that is the next piece of
+work before a fine-tuned comparison exists.
+
+## What is not verified
+
+| Question | Status |
+| -------- | ------ |
+| Does a **Jevkit** head on these features beat the hashing encoder? | **Not measured.** A linear probe does (0.8905 vs 0.8649 Macro-F1); Jevkit's own head would need candidate caching in the training path first |
+| Any suite other than BANKING77 | **Not measured.** One suite, English, closed-label |
+| The card's instruction prefix for queries | **Not measured.** The suggested instruction is a web-search retrieval prompt, not a decision prompt; using it, or a decision-specific one, is an experiment |
+| MPS and CUDA | **Not verified.** CPU only, on the machine that wrote this |
+| 32K context | **Not measured.** Every number here is at ≤256 tokens |
+| bfloat16 inference on CPU | **Not measured.** The loader materialises float32; whether bf16 is faster here depends on the CPU |
+| Quantised variants | **Not measured.** `jevkit export` quantises the head, not the backbone |
+| Distribution | **Not done.** 1.2 GB of weights are a separate download; this repository ships the pin |
+
+The loader, the pin and the gate are tested on every run; the weights are not in CI,
+so a green build does not mean this page's numbers were re-measured.
+
+## Using it
+
+```yaml
+# jevkit.yaml
+model:
+  backbone: qwen3-embedding-0.6b
+  checkpoint: /path/to/verified/qwen3-embedding-0.6b
+```
+
+Training refuses to start until `jevkit backbone verify --checkpoint-dir` passes on
+that directory, because a checkpoint whose bytes are not the pin is not the artefact
+this page describes.

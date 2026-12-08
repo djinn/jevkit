@@ -9,6 +9,11 @@ Nothing here is a recommendation to switch. A backbone substitution is a decisio
 with evidence behind it, and the only evidence that counts is a measured
 improvement on a frozen suite.
 
+**Chosen as the starting point: Qwen3-Embedding-0.6B.** It is pinned, verified and
+measured zero-shot — 0.6679 Macro-F1 on BANKING77 with no training, against 0.1137
+for the pinned UltraBERT-150M under the same procedure. The evidence, including what
+it does not prove, is in [`qwen3-embedding-0.6b.md`](qwen3-embedding-0.6b.md).
+
 ## Three different things people mean by "trained better"
 
 | Lever | What it buys | What it costs | Where it lives |
@@ -126,7 +131,7 @@ the architecture, so no `trust_remote_code` and no arbitrary code in the load pa
 | `microsoft/harrier-oss-v1-0.6b` | 596,049,920 | MIT | 32,768 | yes (decoder) | multilingual embedder, Qwen3 backbone, last-token pooling, 1024 dims |
 | `microsoft/harrier-oss-v1-270m` | 268,098,176 | MIT | 32,768 | yes (decoder) | same family, 640 dims, cheap enough to try first |
 | `intfloat/multilingual-e5-large` | 559,890,946 | MIT | 514 | yes | 24 layers, 1024 dims |
-| `Qwen/Qwen3-Embedding-0.6B` | 595,776,512 | Apache-2.0 | 32,768 | yes (decoder) | causal LM used as an embedder: needs last-token pooling, 1024 dims |
+| `Qwen/Qwen3-Embedding-0.6B` | 595,776,512 | Apache-2.0 | 32,768 | yes (decoder) | **chosen and pinned**; last-token pooling, 1024 dims, zero-shot 0.6679 Macro-F1 on BANKING77 |
 
 ### Masked-LM bases (a generic representation; the head does the work)
 
@@ -170,10 +175,11 @@ terms read, and a student cannot learn past its own vocabulary.
 
 ## The decision rule this page proposes
 
-1. **Pin two, not five.** `ultrabert-380m` (same family, no tokenizer surprises) and
-   one cross-family sentence embedder — `lightonai/modernbert-embed-large` is the
-   strongest fit: Apache-2.0, 8K context, 395 M, already trained for candidate
-   similarity.
+1. **Pin two, not five.** ~~`ultrabert-380m` and a cross-family sentence embedder~~
+   Done differently, and better: `qwen3-embedding-0.6b` was pinned first because it
+   is already trained for candidate similarity, so its zero-shot number exists
+   before any training budget is spent. `ultrabert-380m` remains the same-family
+   control — same tokenizer as the current pin, so a comparison isolates capacity.
 2. **Freeze the suite before training.** The BANKING77 test split from
    `docs/benchmarks/banking77.md` (3,080 examples, pinned revision) plus the 21-example
    Jev set. Neither may be touched during tuning.

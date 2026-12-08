@@ -65,6 +65,31 @@ zero. Those differences say which baseline is better, not that either is good.
 Jevkit was not part of this paired comparison: it was served over HTTP after the
 baselines had been scored, and its interval is an independent one.
 
+### Zero-shot encoders on the same split
+
+No training, no head: encode the candidates once, encode the message, take the
+nearest by cosine (`scripts/zero_shot_backbone.py`). This is the measurement that
+says whether an encoder is worth pinning at all.
+
+| Encoder, zero-shot | Accuracy | Macro-F1 |
+| ------------------ | -------- | -------- |
+| Qwen3-Embedding-0.6B, labels as written | 0.6737 | 0.6679 |
+| Qwen3-Embedding-0.6B, labels as words | 0.6403 | 0.6228 |
+| UltraBERT-150M (masked mean pooling) | 0.1211 | 0.1137 |
+
+A contrastive encoder ranks candidates; a masked-LM encoder without training barely
+beats the majority floor. Neither is a replacement for a fitted head — the hashing
+encoder plus 9,503 training examples still scores 0.8315 — but it does say which
+representation the head should sit on.
+
+Fitting something on top of the Qwen3 features changes that ranking: a single linear
+layer trained on the same 9,503 examples reaches **0.8912 accuracy and 0.8905
+Macro-F1** on the same test split, above the 0.8315 / 0.8649 of the fine-tuned
+hashing model. That probe is not Jevkit's head and the encoder may have seen the
+corpus during pretraining; both caveats are in
+[`qwen3-embedding-0.6b.md`](../backbones/qwen3-embedding-0.6b.md). Details:
+[`docs/backbones/qwen3-embedding-0.6b.md`](../backbones/qwen3-embedding-0.6b.md).
+
 ### Against the §10 targets
 
 | Target | Required | Measured | Verdict |

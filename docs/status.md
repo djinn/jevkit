@@ -56,6 +56,7 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 | Int8 weight quantisation | Implemented; reports size, error and decision agreement, never a speedup | `tests/unit/kit/test_quantization.py` |
 | ONNX export | Not implemented; `jevkit export --format onnx` refuses with the ticket | JEV-025 |
 | UltraBERT 150M checkpoint (JEV-030) | Pinned and verified: dmis-lab/UltraBERT-150M at `545ac9d9`, Apache-2.0, 151,032,576 parameters, four files hashed, CPU forward and backward passes run | [`docs/backbones/ultrabert-150m.md`](backbones/ultrabert-150m.md) |
+| Qwen3-Embedding-0.6B pin (JEV-030) | Verified: `Qwen/Qwen3-Embedding-0.6B` at `97b0c614`, Apache-2.0, 595,776,512 parameters, four files hashed, 1024 dimensions, last-token pooling, loads through `transformers` with no remote code. Zero-shot BANKING77 0.6737 accuracy / 0.6679 Macro-F1, and a frozen-feature linear probe at 0.8912 / 0.8905 against 0.8315 / 0.8649 for the hashing encoder. Not a Jevkit head: that needs candidate caching in the training path | [`docs/backbones/qwen3-embedding-0.6b.md`](backbones/qwen3-embedding-0.6b.md) |
 | UltraBERT 150M backbone in use | Loads a verified directory and produces 768-dim representations; the weights are a separate 760 MB download, MPS and CUDA are unverified, and no quality number exists for it | `tests/unit/kit/test_backbone.py`, `jevkit backbone status` |
 | Backbones above 150M | Surveyed, and one measured: `UltraBERT-380M` loads (377,537,536 parameters, same tokenizer digests as the pin) at ~2× the RAM and 1,541 ms for a 77-candidate decision; nine further permissive checkpoints are listed with licence, context and pin-readiness. No quality number exists for any of them, so none is a substitute | [`docs/backbones/candidates.md`](backbones/candidates.md) |
 | Class-collapse and divergence diagnostics (JEV-037) | Implemented: silent class, critical recall and validation divergence fail `jevkit evaluate`; lop-sided predictions and a best-epoch-not-last run warn. Thresholds are arguments, not constants | `tests/unit/kit/test_diagnostics.py` |
@@ -64,9 +65,13 @@ Blocked is not passed. A blocked line stays blocked until the artefact exists.
 
 ## What the numbers mean
 
-* Every quality number produced by this repository so far comes from the
-  **reference hashing encoder**, not UltraBERT. Reports say so in the text, in
-  `--json`, and in `GET /v1/models`.
+* Every decision-quality number produced by this repository so far comes from the
+  **reference hashing encoder**, not UltraBERT and not Qwen3. Reports say so in the
+  text, in `--json`, and in `GET /v1/models`. The encoder measurements that do exist
+  are zero-shot (no head), and say so.
+* A pin is not a promotion: UltraBERT-150M and Qwen3-Embedding-0.6B are both pinned,
+  both load, and neither has been compared against the other through a trained
+  decision head.
 * Latency is measured on the machine that ran it. There is no certified laptop
   profile yet, so no latency figure here is a §37 acceptance result.
 * Scoring a decision means encoding the question *and every candidate*: at 77
