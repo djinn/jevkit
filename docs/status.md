@@ -139,8 +139,11 @@ the tests. `make doctor` runs the hardware diagnostics the quickstart shows.
    is not a formatter and does not replace ruff on a machine that can install it.
 7. The sparse linear head does not fit dense encoder features well. On the full
    BANKING77 split it scores 0.7049 Macro-F1 against 0.8737 for the hashing encoder,
-   while a 60-epoch linear probe on the same frozen features reaches 0.8905 and the
-   head's training loss is still falling when five epochs run out. The encoded-split
+   while a 60-epoch linear probe on the same frozen features reaches 0.8905. The
+   cause is visible in the trained weights: the interaction term is built from the
+   top 24 text components (18.7% of a dense vector's mass, 100% of a sparse one) and
+   the shared block cancels in single-label softmax, so the head has 0 shared weights
+   and ranks on a fifth of each embedding. The encoded-split
    memory problem is solved (packed arrays: 1.6 MB per example, 15 GB for 9,503
    examples, ~40 minutes to encode). The schedule - more epochs at ~5.5 minutes each,
    a learning rate for dense features, or a projecting first layer - is not.

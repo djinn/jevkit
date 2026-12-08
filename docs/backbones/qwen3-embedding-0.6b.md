@@ -192,6 +192,33 @@ The reduced-budget run came first and is kept: 1,500 examples gave 0.6351 Macro-
 (Qwen3) against 0.7057 (hashing) on a 770-example stratified sample, the same shape
 of result at a tenth of the cost.
 
+### Why the head caps at 0.70, and why more epochs will not move it
+
+The head does not see the sentence. `CandidateFeatureSpace` builds its interaction
+term from the **top 24 text components by magnitude**, and on a dense embedding those
+24 components are not the sentence:
+
+| Encoder | Non-zero components per text | Squared mass kept by the top 24 | by the top 12 |
+| ------- | ---------------------------- | ------------------------------- | ------------- |
+| reference hashing | 18 (median) | **1.000** - it keeps everything | 0.667 |
+| Qwen3-Embedding-0.6B | 1,024 | **0.187** | 0.113 |
+
+Worse, the block that *could* carry a text-only signal does nothing in
+single-label training: with a softmax over candidates, the shared features add the
+same value to every candidate, so their gradient sums to zero over the candidate set.
+The trained head says exactly that - **0 of its 66,682 non-zero weights are in the
+shared block**, all 1,024 choice weights are (a per-label prior, identical for every
+example), and the remaining 65,658 are interactions built from those 24 components.
+(The hashing head, same code, keeps 2,907 shared weights, which is consistent with
+floating-point residue rather than signal.)
+
+So the model ranks candidates using 18.7% of each embedding, selected by magnitude,
+and no number of additional epochs can recover components that were never in the
+feature vector. The linear probe sees all 1,024 dimensions, which is why it reaches
+0.8905 with the same frozen features. **The gap between 0.7049 and 0.8905 is a
+feature-construction gap, not a training-budget gap** - and it is the first thing to
+fix, before any encoder is retrained.
+
 ### What the split costs, measured
 
 Two wrong numbers were on this page before the run, and both are worth recording
