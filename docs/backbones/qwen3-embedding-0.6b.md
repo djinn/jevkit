@@ -159,68 +159,72 @@ Two caveats that matter more than the digits:
 
 ### Does Jevkit's own head get the same result?
 
-The probe is a linear map fitted with 60 full-batch epochs. Jevkit's head is a
-question-conditioned candidate scorer trained with three to twenty epochs of
-sparse AdaGrad, and asking whether *it* extracts the same signal is a different
-question. It was run, and the answer at this scale is no:
+The probe is a linear map fitted with 60 full-batch epochs of Adam. Jevkit's head is
+a question-conditioned candidate scorer trained with sparse AdaGrad, and asking
+whether *it* extracts the same signal is a different question. It was run on the full
+9,503-example split and the answer is no:
 
-| Head, trained on the same 1,500 examples | Accuracy | Macro-F1 | Coverage | P50 / P95 |
-| ---------------------------------------- | -------- | -------- | -------- | --------- |
-| reference hashing encoder | 0.6597 | 0.7057 | 0.804 | 12.2 / 14.9 ms |
-| Qwen3-Embedding-0.6B features | 0.5506 | 0.6351 | 0.613 | 250 / 323 ms |
+| Head, 9,503 training examples | Accuracy | Macro-F1 | Coverage | ECE | P50 / P95 |
+| ----------------------------- | -------- | -------- | -------- | --- | --------- |
+| reference hashing encoder | **0.8516** | **0.8737** | 92.1% | 0.076 | 11.9 / 15.7 ms |
+| Qwen3-Embedding-0.6B features | 0.6247 | 0.7049 | 67.8% | 0.079 | 261 / 311 ms |
 
-Scored on the same 770-example, label-stratified sample of the official test split
-(`test.jsonl[::4]`, the file is grouped by label, so a prefix would have been 13
-classes). Both heads used the same project recipe, 20 epochs with early stopping,
-seed 42. Read the two caveats below before the table.
+Scored on all 3,080 untouched test examples, same recipe for both (5 epochs, seed 42).
+The paired difference in accuracy is +0.2269 for the hashing encoder, 95% interval
+0.2088–0.2451, which is as unambiguous as this benchmark gets. Against the probe's
+0.8905 Macro-F1 on the same frozen features, the head is leaving about 19 points on
+the table - so the number below is a statement about the fitting procedure, not about
+the encoder.
 
-* **The training budget is 1,500 examples, not 9,503.** See "what the split costs"
-  below. These numbers are not comparable to the 0.8315 / 0.8649 of the full
-  hashing run and are not on the page as a replacement for it.
-* **The head is not the probe.** On the requests it did answer, the Qwen3 head was
-  *more* accurate than the hashing head (selective accuracy 0.898 at 61% coverage
-  against 0.821 at 80%), and its calibration error was lower (ECE 0.102 against
-  0.179). What it loses is coverage: the fitted abstention threshold, chosen on the
-  500 validation examples, abstained on 39% of the test sample. A better-ranking
-  model with a worse-calibrated reference point scores lower on accuracy that
-  counts abstentions as wrong. That is a calibration finding, not a representation
-  finding, and the honest summary is that the swap is *not yet* an improvement.
+Three details that decide how to read it:
+
+* **It had not converged.** Validation Macro-F1 0.658 → 0.700 → 0.731 → 0.744 → 0.737
+  over five epochs, training loss 2.11 → 1.03 (the hashing head ends at 0.084).
+  Five epochs at ~5.5 minutes each is what fit in the run, not what the model needs.
+* **Its answered decisions are as good as the hashing head's.** Selective accuracy
+  0.9210 against 0.9242, at 67.8% coverage against 92.1%. The abstention rule
+  (threshold 1.0, target selective risk 0.05) is unsatisfied for both heads, and the
+  Qwen3 head's narrower margins make it fire on a third of the suite.
+* **It is 20 times slower.** 311 ms P95 with candidate caching; the remaining cost is
+  one transformer forward pass per decision, which no cache can remove.
+
+The reduced-budget run came first and is kept: 1,500 examples gave 0.6351 Macro-F1
+(Qwen3) against 0.7057 (hashing) on a 770-example stratified sample, the same shape
+of result at a tenth of the cost.
 
 ### What the split costs, measured
 
-The earlier version of this section said the training path re-encodes 77 candidates
-per example and that a pass would take ~16 hours. **That was wrong**, and the
-correction matters more than the number: `jevkit.training.dataset.encode_examples`
-encodes the whole label set once per call, so the repeated work is the *question*
-half only. Measured on this machine, pinned Qwen3, 77 candidates, 1,024 dimensions:
+Two wrong numbers were on this page before the run, and both are worth recording
+because each one would have stopped the work for the wrong reason.
 
-| Quantity | Measured | 9,503-example projection |
-| -------- | -------- | ------------------------ |
-| encode + feature build | 173 ms per example (256-example sample) | ~27 min, once |
-| one epoch of the head | ~50 s per 1,500 examples | ~5 min |
-| resident memory of the encoded split | 9 MB/example at 256, 19 MB/example at 1,500 | 85–180 GB |
+*The first*: "the training path re-encodes 77 candidates per example, ~16 hours per
+epoch". It does not - `encode_examples` encodes the whole label set once per call
+(`CandidateCache` now carries that across splits as well). Measured, on this machine,
+pinned Qwen3, 77 candidates, 1,024 dimensions:
 
-Each encoded example is 77 candidate vectors of 2,336 non-zero features - the
-1024-dimension shared block, the 1024-dimension choice block hashed into 4,096
-slots, and 24 x 12 hashed cross features - stored as tuples of Python ints and
-floats. At ~19 MB per example a 9,503-example split does not fit in this machine's
-62 GB, which is why the head above was trained on 1,500. **The blocker is the size
-of the encoded representation, not the encoder pass**: a compact representation
-(one shared block per example instead of one per candidate, array-backed indices
-and values) is the next piece of work, and it is a prerequisite for any head number
-on the full split.
+| Quantity | With tuples | With packed arrays |
+| -------- | ----------- | ------------------ |
+| encode + feature build | 173 ms per example | 154 ms per example |
+| one epoch of the head | ~5 min per 9,503 examples | ~5 min per 9,503 examples |
+| resident memory of the encoded split | 19 MB per example → ~180 GB | 1.6 MB per example → **15 GB measured** |
 
-What *was* fixed in the meantime is the inference half: `CandidateCache` (see
-`docs/deployment.md`) memoises candidate vectors in the serving engine, so the
-per-decision cost is one question encoding instead of one question plus 77
-candidates. The 250 ms P50 above is that cache working; without it the same request
-costs ~2.4 s, which is the number measured in the cost table earlier on this page.
+*The second*: "the full split does not fit in 62 GB, so 1,500 examples is the
+budget". That was true of the representation, not of the problem. An encoded example
+is 77 candidate vectors of 2,336 non-zero features, which as tuples of Python ints
+and floats costs ~19 MB; the same pairs in `array('i')`/`array('f')` cost 1.6 MB,
+because a float32 in an array is 4 bytes and a Python float is 24 plus a pointer. The
+head now builds packed candidates by default, the full split encodes in ~40 minutes
+and trains at 15–17 GB resident, and the run above is the result.
+
+What did *not* get cheaper is the part that matters for serving: the encoder still
+runs a 0.6B-parameter forward pass per decision, which is why the P95 above is 311 ms
+with the candidate cache working and ~2.4 s without it.
 
 ## What is not verified
 
 | Question | Status |
 | -------- | ------ |
-| Does a **Jevkit** head on these features beat the hashing encoder? | **Measured at 1,500 examples: no** (0.6351 vs 0.7057 Macro-F1). A linear probe on the full split does (0.8905 vs 0.8649). The full-split head run is blocked by the encoded split not fitting in 62 GB, not by the encoder |
+| Does a **Jevkit** head on these features beat the hashing encoder? | **No** - measured on the full split: 0.7049 against 0.8737 Macro-F1, a paired loss of 0.227 accuracy. The head had not converged (5 epochs) and a linear probe on the same frozen features reaches 0.8905, so this is a fitting result, not an encoder result |
 | Any suite other than BANKING77 | **Not measured.** One suite, English, closed-label |
 | The card's instruction prefix for queries | **Not measured.** The suggested instruction is a web-search retrieval prompt, not a decision prompt; using it, or a decision-specific one, is an experiment |
 | MPS and CUDA | **Not verified.** CPU only, on the machine that wrote this |

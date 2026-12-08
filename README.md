@@ -160,9 +160,10 @@ data-licence notice and the list of what they do not establish are in
 [docs/benchmarks/banking77.md](docs/benchmarks/banking77.md).
 
 Swapping the encoder for a pinned semantic one (Qwen3-Embedding-0.6B, Apache-2.0)
-was measured at a reduced training budget that fits in memory: 1,500 examples,
-0.7057 Macro-F1 for the hashing head against 0.6351 for the head on Qwen3 features
-on the same 770-example sample. It is not an improvement yet, and 77-candidate
-decisions through that encoder cost 323 ms P95 on CPU even with the new candidate
-cache, against the 200 ms target. Both numbers are on the page rather than in a
-promise.
+was measured on the full split: 0.8737 Macro-F1 for the head on the hashing encoder
+against 0.7049 on Qwen3 features, over the same 9,503 training examples and the same
+3,080 test examples, a paired loss of 0.227 accuracy. It is not an improvement, and
+77-candidate decisions through that encoder cost 311 ms P95 on CPU even with the new
+candidate cache, against the 200 ms target. The features are better than the head is
+at using them - a linear probe on the same frozen features reaches 0.8905 - and that
+gap is written down rather than smoothed over.

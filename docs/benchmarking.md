@@ -63,6 +63,13 @@ documented format instead.
 Local data goes through `--data` (or `--train-data` for trainable adapters), and
 the split hashes land in the report.
 
+`compare` takes `NAME[=ENDPOINT]` per model, and the label in the report is the
+adapter name unless that name is already taken - then it is disambiguated by the
+endpoint, so two deployments of the same adapter read as `local-jev` and
+`local-jev@127.0.0.1:8104`. (Before that, the second one silently replaced the first
+and the run failed with "a comparison needs at least two models", which is a confusing
+way to be told you compared a model with itself.)
+
 ### A prefix is not a sample
 
 `--max-examples` takes the first N rows in file order. On BANKING77's test split
